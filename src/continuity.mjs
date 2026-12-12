@@ -9,10 +9,10 @@ export function freshLimits(account, now = Date.now()) {
       return Number.isFinite(w?.remaining) && (!w.resetsAt || w.resetsAt * 1000 > now);
     });
 }
-export function exhausted(account, now = Date.now()) {
+export function exhausted(account, now = Date.now(), threshold = 0) {
   return freshSample(account, now) && ['fiveHour', 'weekly'].some(key => {
     const w = account.limits?.[key];
-    return Number.isFinite(w?.remaining) && w.remaining <= 0 && (!w.resetsAt || w.resetsAt * 1000 > now);
+    return Number.isFinite(w?.remaining) && w.remaining <= threshold && (!w.resetsAt || w.resetsAt * 1000 > now);
   });
 }
 export function selectNextAccount(accounts, activeKey, settings, now = Date.now()) {
@@ -25,7 +25,7 @@ export function selectNextAccount(accounts, activeKey, settings, now = Date.now(
     const index = ordered.findIndex(a => a.key === activeKey);
     ordered = [...ordered.slice(index + 1), ...ordered.slice(0, index + 1)];
   }
-  const candidates = ordered.filter(a => a.key !== activeKey && a.auth && freshLimits(a, now) && !exhausted(a, now));
+  const candidates = ordered.filter(a => a.key !== activeKey && a.auth && freshLimits(a, now) && !exhausted(a, now, settings.switchThreshold));
   if (['fiveHour', 'weekly'].includes(settings.switchStrategy)) candidates.sort((a, b) => b.limits[settings.switchStrategy].remaining - a.limits[settings.switchStrategy].remaining);
   return candidates[0] || null;
 }
@@ -36,6 +36,25 @@ export class Continuity {
     this.connections = new Set(); this.owned = new Map(); this.nextSelectionAt = 0;
   }
   status(status, message) { this.hub.continuityStatus = { status, message }; }
+  reviews() {
+    const job = this.hub.vault.data.continuity;
+    return (job?.tasks || []).filter(t => ['pending', 'submitting', 'error'].includes(t.state))
+      .map(t => ({ threadId: t.threadId, originalTurnId: t.originalTurnId, title: t.title,
+        state: t.state, createdAt: t.createdAt || job.createdAt }));
+  }
+  async acknowledge({ threadId, originalTurnId, createdAt }) {
+    const vault = this.hub.vault;
+    const job = vault.data.continuity;
+    const task = job?.tasks.find(t => t.threadId === threadId && t.originalTurnId === originalTurnId &&
+      (t.createdAt || job.createdAt) === createdAt && ['pending', 'submitting', 'error'].includes(t.state));
+    if (!threadId || !originalTurnId || !task) throw new Error('Verifica già conclusa o cambiata. Aggiorna la pagina.');
+    const previous = task.state;
+    task.state = 'acknowledged';
+    try { await vault.save(); }
+    catch (error) { task.state = previous; throw error; }
+    if (!this.reviews().length && this.hub.continuityStatus?.status === 'error') this.hub.continuityStatus = null;
+    return { ok: true };
+  }
   async capture() {
     const activity = await this.readActivity();
     if (activity.error || !activity.updatedAt || Date.now() - Date.parse(activity.updatedAt) > 10000) throw new Error('Attività Codex non verificabile: cambio sospeso.');
@@ -45,18 +64,26 @@ export class Continuity {
     for (const t of activity.recent) {
       if (seen.has(t.threadId)) continue;
       seen.add(t.threadId);
-      if (this.hub.vault.data.continuity?.tasks.some(saved => saved.originalTurnId === t.id && saved.state === 'submitted')) continue;
+      if (this.hub.vault.data.continuity?.tasks.some(saved => saved.originalTurnId === t.id)) continue;
       if (['failed', 'interrupted'].includes(t.status) && t.limitReached && Date.now() - Date.parse(t.completedAt || t.startedAt) < 120000) tasks.set(t.threadId, t);
     }
-    return [...tasks.values()].map(t => ({ threadId: t.threadId, originalTurnId: t.id, state: 'pending' }));
+    return [...tasks.values()].map(t => ({ threadId: t.threadId, originalTurnId: t.id, title: t.title, state: 'pending' }));
   }
   async prepare(tasks) {
     await this.reconcile();
-    if (this.hub.vault.data.continuity?.tasks.some(t => ['pending', 'submitting', 'error'].includes(t.state))) throw new Error('Una ripresa precedente richiede verifica nella conversazione.');
-    this.hub.vault.data.continuity = { tasks, createdAt: new Date().toISOString() };
-    await this.hub.vault.save();
+    const held = this.reviews();
+    const eligible = tasks.filter(task => !held.some(t => t.threadId === task.threadId));
+    if (tasks.length && !eligible.length) throw new Error('Verifica la ripresa della conversazione attiva prima di cambiare account.');
+    // Keep older reviews across switches. Only newly captured tasks may be sent.
+    for (const task of held) if (task.state === 'pending') task.state = 'error';
+    const vault = this.hub.vault;
+    const previous = vault.data.continuity;
+    vault.data.continuity = { tasks: [...held, ...eligible], createdAt: new Date().toISOString() };
+    try { await vault.save(); }
+    catch (error) { vault.data.continuity = previous; throw error; }
     await this.close();
     if (tasks.length) this.status('running', 'Cambio account e ripresa delle attività in corso…');
+    else this.hub.continuityStatus = null;
   }
   async reconcile() {
     const job = this.hub.vault.data.continuity;
@@ -69,14 +96,16 @@ export class Continuity {
     for (const task of unresolved) {
       const latest = activity.tracked?.find(t => t.threadId === task.threadId);
       if (!latest) continue;
+      if (latest.title) task.title = latest.title;
       const terminal = ['completed', 'cancelled', 'failed', 'interrupted'].includes(latest.status);
       const active = activity.active.some(t => t.threadId === latest.threadId && t.id === latest.id);
       // A later observed turn supersedes the old checkpoint. An uncertain send
       // remains fenced unless that later turn started after checkpoint creation.
       const newer = latest.id !== task.originalTurnId &&
-        Date.parse(latest.startedAt) >= Date.parse(job.createdAt);
+        Date.parse(latest.startedAt) >= Date.parse(task.createdAt || job.createdAt);
       const neverSent = task.state !== 'submitting';
-      if ((newer && (terminal || active)) || (neverSent && latest.id === task.originalTurnId && (terminal || active))) {
+      if ((newer && (terminal || active)) || (neverSent && latest.id === task.originalTurnId &&
+          (active || ['completed', 'cancelled'].includes(latest.status)))) {
         task.state = 'superseded'; changed = true;
       }
     }
@@ -93,13 +122,20 @@ export class Continuity {
     try {
       const activity = await this.readActivity();
       if (activity.error || !activity.updatedAt || Date.now() - Date.parse(activity.updatedAt) > 10000) throw new Error();
-      for (const task of job.tasks) if (task.state === 'pending' && activity.recent.some(t => t.id === task.originalTurnId && ['completed', 'cancelled'].includes(t.status))) task.state = 'skipped';
+      for (const task of job.tasks) {
+        const latest = activity.tracked?.find(t => t.threadId === task.threadId);
+        if (latest?.title) task.title = latest.title;
+        if (task.state === 'pending' && activity.recent.some(t => t.id === task.originalTurnId && ['completed', 'cancelled'].includes(t.status))) task.state = 'skipped';
+      }
       await this.hub.vault.save();
     } catch {
       this.status('error', 'Account cambiato; verifica finale delle attività non disponibile. Continua dalle conversazioni in Codex.');
       return;
     }
-    if (!job.tasks.some(t => t.state === 'pending')) return;
+    if (!job.tasks.some(t => t.state === 'pending')) {
+      this.hub.continuityStatus = null;
+      return;
+    }
     const rpc = new this.hub.Rpc(this.hub.runtime.cliPath, this.hub.desktopHome);
     let starting = true;
     let interactionRequired = false;
@@ -144,10 +180,13 @@ export class Continuity {
           if (task.state === 'pending') task.state = 'error';
           await this.hub.vault.save();
           this.status('error', 'Account cambiato; una ripresa non è confermata. Controlla la conversazione in Codex prima di continuare.');
-          return;
+          interactionRequired = true;
         }
       }
-      if (!interactionRequired) this.status('success', 'Account cambiato e attività riprese nelle conversazioni originali.');
+      if (!interactionRequired) {
+        const message = this.reviews().length ? 'Account cambiato. Controlla le riprese ancora da verificare.' : 'Account cambiato e attività riprese nelle conversazioni originali.';
+        this.status('success', message);
+      }
     } catch {
       this.status('error', 'Account cambiato, collegamento per la ripresa non disponibile. Continua dalla conversazione in Codex.');
     } finally {
@@ -169,13 +208,13 @@ export class Continuity {
         if (!current.lastAttemptAt || now - Date.parse(current.lastAttemptAt) >= hub.settings().activeIntervalSeconds * 1000) {
           await hub.refreshAccount(current, { forceProfile: false }); await hub.vault.save();
         }
-        if (!exhausted(current)) return;
+        if (!exhausted(current, Date.now(), hub.settings().switchThreshold)) return;
         if (now < this.nextSelectionAt) return;
         this.nextSelectionAt = now + 60000;
         for (const a of hub.vault.data.accounts) if (a !== current && a.status !== 'reauth' && now >= (a.retryAfterAt || 0)) await hub.refreshAccount(a, { forceProfile: false });
         await hub.vault.save();
         const next = selectNextAccount(hub.vault.data.accounts, hub.activeKey, hub.settings());
-        if (!next) { this.status('waiting', 'Limite raggiunto: nessun altro account con disponibilità verificata.'); return; }
+        if (!next) { this.status('waiting', 'Nessun altro account ha entrambe le quote verificate sopra la soglia.'); return; }
         // Capture again after remote reads, so work completed meanwhile is not replayed.
         const latest = await this.capture();
         if (!latest.length) return;

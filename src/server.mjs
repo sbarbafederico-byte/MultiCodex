@@ -55,7 +55,7 @@ async function request(req, res) {
   try {
     if (url.pathname.startsWith('/api/')) {
       if (!authorized(req)) return json(res, 401, { error: 'Sessione hub non valida. Riapri MultiCodex dal desktop.' });
-      if (req.method === 'GET' && url.pathname === '/api/health') return json(res, 200, { app: 'MultiCodex', pid: process.pid, version: '0.5.11', host: process.env.MULTICODEX_HOST || 'direct' });
+      if (req.method === 'GET' && url.pathname === '/api/health') return json(res, 200, { app: 'MultiCodex', pid: process.pid, version: '0.6.0', host: process.env.MULTICODEX_HOST || 'direct' });
       if (req.method === 'GET' && url.pathname === '/api/state') return json(res, 200, hub.snapshot());
       if (req.method === 'GET' && url.pathname === '/api/dashboard') {
         const activity = dashboard.snapshot();
@@ -72,12 +72,7 @@ async function request(req, res) {
       // Avoid queued duplicate switches and actions that would race a pending restart.
       if (hub.switchJob?.status === 'running') return json(res, 409, { error: 'Attendi il completamento del cambio account.' });
       if (url.pathname === '/api/settings') return json(res, 200, await hub.saveSettings(input));
-      if (url.pathname === '/api/continuity/acknowledge') return json(res, 200, await hub.exclusive('Conferma verifica conversazioni', async () => {
-        delete vault.data.continuity;
-        hub.continuityStatus = null;
-        await vault.save();
-        return { ok: true };
-      }));
+      if (url.pathname === '/api/continuity/acknowledge') return json(res, 200, await hub.exclusive('Conferma verifica conversazione', () => hub.continuity.acknowledge(input)));
       if (url.pathname === '/api/refresh') {
         if (hub.busy) return json(res, 409, { error: 'Un’operazione è già in corso.' });
         hub.refresh(input.id || null).catch(error => { hub.notice = error.message; });

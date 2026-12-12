@@ -157,7 +157,9 @@ test('uncertain sends stay fenced for missing, stale, unconfirmed or earlier evi
     const latest={threadId:'thread',id:evidence==='same'?'original':'later',status:evidence==='unconfirmed'?'inProgress':'completed',startedAt:evidence==='earlier'?'2026-11-15T21:00:00Z':'2026-11-15T23:00:00Z'};
     controller.readActivity=async()=>({...active(),active:[],updatedAt:new Date(Date.now()-(evidence==='stale'?20000:0)).toISOString(),tracked:evidence==='missing'?[]:[latest]});
     assert.equal(await controller.reconcile(),false);
-    await assert.rejects(controller.prepare([]),/ripresa precedente/);
+    await controller.prepare([]);
+    assert.equal(controller.reviews()[0].threadId, 'thread');
+    await assert.rejects(controller.prepare([{ threadId: 'thread', originalTurnId: 'original', state: 'pending' }]), /Verifica la ripresa/);
     assert.equal(hub.vault.data.continuity.tasks[0].state,'submitting');
   }
 });
@@ -170,4 +172,46 @@ test('later confirmed active turn resolves an uncertain send without issuing ano
   assert.equal(await controller.reconcile(),true);
   assert.equal(hub.vault.data.continuity.tasks[0].state,'superseded');
   assert.ok(!calls.some(c=>c.method));
+});
+
+test('automatic threshold applies inclusively to either quota and excludes low destinations', async () => {
+  for (const [five, weekly, expected] of [[10, 70, true], [80, 8, true], [11, 11, false]]) {
+    const { controller, settings, accounts, calls } = fixture();
+    settings.switchThreshold = 10;
+    accounts[0] = account('a', five, weekly);
+    accounts[1] = account('b', 100, 10);
+    await controller.tick();
+    assert.equal(calls.includes('switch:c'), expected);
+    assert.equal(calls.filter(c => c.method === 'turn/start').length, Number(expected));
+    await controller.close();
+  }
+  for (const switchThreshold of [-1, 100, 2.5, '10', null]) {
+    assert.throws(() => validateSettings({ ...DEFAULT_SETTINGS, switchThreshold }));
+  }
+});
+
+test('one lost response does not block the next chat or allow cross-chat acknowledgement', async () => {
+  const { hub, controller, calls } = fixture();
+  class MixedRpc extends hub.Rpc {
+    async request(method, params) {
+      if (method === 'turn/start' && params.threadId === 'first') throw new Error('lost');
+      return super.request(method, params);
+    }
+  }
+  hub.Rpc = MixedRpc;
+  const tasks = ['first', 'second'].map(threadId => ({ threadId, originalTurnId: threadId + '-turn', state: 'pending' }));
+  await controller.prepare(tasks);
+  await controller.resume();
+  assert.equal(calls.find(c => c.method === 'turn/start').params.threadId, 'second');
+  assert.equal(hub.continuityStatus.status, 'error');
+  const [first] = controller.reviews();
+  assert.equal(first.state, 'submitting');
+  await controller.prepare([{ threadId: 'third', originalTurnId: 'third-turn', state: 'pending' }]);
+  assert.deepEqual(controller.reviews().map(t => t.threadId), ['first', 'third']);
+  await assert.rejects(controller.acknowledge({ ...first, originalTurnId: 'wrong' }));
+  await controller.acknowledge(first);
+  assert.deepEqual(controller.reviews().map(t => t.threadId), ['third']);
+  await assert.rejects(controller.acknowledge(first));
+  assert.equal(calls.filter(c => c.method === 'turn/start').length, 1);
+  await controller.close();
 });

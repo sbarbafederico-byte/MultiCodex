@@ -107,7 +107,8 @@ function render() {
   $('#refresh-all span').textContent = settings.refreshMode === 'automatic' ? 'Aggiorna ora' : 'Aggiorna';
   $('#poll-note').textContent = settings.refreshMode === 'automatic' ? `Automatico · attivo ${settings.activeIntervalSeconds}s · altri ${settings.inactiveIntervalSeconds / 60} min · solo con finestra visibile` : 'Modalità manuale · usa i pulsanti Aggiorna';
   if (!settingsDirty) applySettingsForm(settings);
-  banner($('#continuity-banner'), state.continuity?.message, state.continuity?.status, state.continuity?.status === 'error' ? { label: 'Ho verificato le conversazioni', run: () => act(() => api('continuity/acknowledge', {})) } : null);
+  banner($('#continuity-banner'), state.continuity?.message, state.continuity?.status);
+  renderReviews(disabled);
   const flow = state.login;
   banner($('#flow-banner'), flow?.message, flow?.status, flow?.status === 'pending' ? { label: 'Annulla accesso', run: () => act(() => api('login/cancel', {})) } : null);
   const job = state.switchJob;
@@ -115,12 +116,35 @@ function render() {
   if (flow?.status === 'success' && (lastLoginId !== flow.id || lastLoginStatus !== 'success')) toast(flow.message);
   lastLoginId = flow?.id; lastLoginStatus = flow?.status;
 }
+function renderReviews(disabled) {
+  const panel = $('#continuity-reviews');
+  const reviews = state.reviews || [];
+  panel.hidden = !reviews.length || state.switchJob?.status === 'running' || ['Cambio account', 'Verifica continuità'].includes(state.busy) && state.continuity?.status === 'running';
+  if (panel.hidden) return;
+  panel.innerHTML = '<h2>Riprese da verificare</h2><p>Controlla ogni chat in Codex. La conferma chiude solo il relativo avviso, senza inviare prompt.</p>';
+  for (const review of reviews) {
+    const row = document.createElement('div');
+    row.className = 'review-row';
+    const reason = review.state === 'submitting' ? 'Invio da verificare' : 'Ripresa non avviata';
+    const title = review.title || 'Conversazione ' + review.threadId;
+    row.innerHTML = '<div><strong>' + escape(title) + '</strong><small>' + reason + ' · ' +
+      escape(new Date(review.createdAt).toLocaleString('it-IT')) + ' · ' + escape(review.threadId.slice(-8)) +
+      '</small></div><button class="button secondary" type="button">Ho verificato questa chat</button>';
+    const button = row.querySelector('button');
+    button.disabled = disabled;
+    button.addEventListener('click', () => act(() => api('continuity/acknowledge', {
+      threadId: review.threadId, originalTurnId: review.originalTurnId, createdAt: review.createdAt,
+    })));
+    panel.append(row);
+  }
+}
 function applySettingsForm(settings) {
   document.querySelector(`input[name="refresh-mode"][value="${settings.refreshMode}"]`).checked = true;
   $('#active-interval').value = settings.activeIntervalSeconds;
   $('#inactive-interval').value = settings.inactiveIntervalSeconds / 60;
   $('#refresh-intervals').disabled = settings.refreshMode !== 'automatic';
   document.querySelector(`input[name="switch-mode"][value="${settings.switchMode || 'manual'}"]`).checked = true;
+  $('#switch-threshold').value = settings.switchThreshold ?? 0;
   $('#switch-strategy').value = settings.switchStrategy || 'fiveHour';
   const ids = (state?.accounts || []).map(a => a.id);
   accountOrder = [...(settings.accountOrder || []).filter(id => ids.includes(id)), ...ids.filter(id => !(settings.accountOrder || []).includes(id))];
@@ -221,6 +245,7 @@ $('#settings-form').addEventListener('submit', async event => {
       activeIntervalSeconds: Number($('#active-interval').value),
       inactiveIntervalSeconds: Number($('#inactive-interval').value) * 60,
       switchMode: document.querySelector('input[name="switch-mode"]:checked').value,
+      switchThreshold: $('#switch-threshold').valueAsNumber,
       switchStrategy: $('#switch-strategy').value,
       accountOrder,
     };

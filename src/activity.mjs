@@ -13,7 +13,8 @@ export function readActivity(home, now = Date.now(), trackedThreads = []) {
     const ui = open('sqlite/codex.db');
     const history = open('thread_history_1.sqlite');
     const state = open('state_5.sqlite');
-    const metadata = state.prepare('SELECT source FROM threads WHERE id=?');
+    const hasTitle = state.prepare('PRAGMA table_info(threads)').all().some(column => column.name === 'title');
+    const metadata = state.prepare(hasTitle ? 'SELECT source, substr(title,1,160) AS title FROM threads WHERE id=?' : 'SELECT source FROM threads WHERE id=?');
     const main = id => {
       const thread = metadata.get(id);
       if (!thread) throw new Error('Identità della conversazione attiva non verificabile.');
@@ -28,7 +29,7 @@ export function readActivity(home, now = Date.now(), trackedThreads = []) {
     for (const { thread_id: id } of live) {
       const t = latestTurn.get(id);
       if (!t || t.status !== 'inProgress' || t.completed_at != null) continue;
-      if (main(id)) active.push(value(t));
+      if (main(id)) active.push({ ...value(t), title: metadata.get(id).title });
     }
     const recent = [];
     // Fetch only recent completions. Read no message payloads or rollout files.
@@ -40,7 +41,7 @@ export function readActivity(home, now = Date.now(), trackedThreads = []) {
     const tracked = [];
     for (const id of [...new Set(trackedThreads)].slice(0, 100)) {
       const t = latestTurn.get(id);
-      if (t && metadata.get(id) && main(id)) tracked.push(value(t));
+      if (t && metadata.get(id) && main(id)) tracked.push({ ...value(t), title: metadata.get(id).title });
     }
     return { active, recent, tracked, uncertain: [], updatedAt: new Date(now).toISOString(), error: null };
   } finally { for (const db of databases.reverse()) db.close(); }

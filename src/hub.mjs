@@ -141,10 +141,11 @@ export class Hub {
   }
   snapshot() {
     return {
-      version: '0.5.11', busy: this.busy, notice: this.notice,
+      version: '0.6.0', busy: this.busy, notice: this.notice,
       settings: this.settings(), automaticRefreshActive: this.settings().refreshMode === 'automatic' && this.presence.visible(),
       login: this.publicLogin(), switchJob: this.switchJob,
       startupWarning: this.startupWarning,
+      reviews: this.continuity?.reviews?.() || [],
       continuity: this.continuityStatus || (this.vault.data.continuity?.tasks.some(t => ['pending', 'submitting', 'error'].includes(t.state)) ? { status: 'error', message: 'Ripresa precedente da verificare. Apri la conversazione in Codex per continuare.' } : null),
       accounts: this.vault.data.accounts.map(({ auth, key, accountId, browserId, ...a }) => ({
         ...a, active: key === this.activeKey,

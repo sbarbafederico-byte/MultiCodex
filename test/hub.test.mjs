@@ -468,7 +468,7 @@ function rootOf(vault) { return vault.root; }
 
 test('manual settings are the default and custom intervals persist independently of account data', async t => {
   const { hub, vault } = await fixture(t);
-  assert.deepEqual(hub.settings(), { refreshMode: 'manual', activeIntervalSeconds: 60, inactiveIntervalSeconds: 300, switchMode: 'manual', switchStrategy: 'fiveHour', accountOrder: [] });
+  assert.deepEqual(hub.settings(), { refreshMode: 'manual', activeIntervalSeconds: 60, inactiveIntervalSeconds: 300, switchMode: 'manual', switchThreshold: 0, switchStrategy: 'fiveHour', accountOrder: [] });
   const a = auth('one'); hub.upsert(a, identityFromAuth(a), { personalEmail: 'personal@example.com' });
   await hub.saveSettings({ refreshMode: 'automatic', activeIntervalSeconds: 90, inactiveIntervalSeconds: 600 });
   const reloaded = new Hub(vault);
