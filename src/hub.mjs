@@ -3,6 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { CodexRpc } from './rpc.mjs';
+import { lowQuotas } from '../public/quotas.js';
 import { identityFromAuth, normalizeLimits, classifyError } from './model.mjs';
 import { discover, windows } from './windows.mjs';
 import { atomicWrite } from './vault.mjs';
@@ -141,14 +142,14 @@ export class Hub {
   }
   snapshot() {
     return {
-      version: '0.6.0', busy: this.busy, notice: this.notice,
+      version: '0.7.0', busy: this.busy, notice: this.notice,
       settings: this.settings(), automaticRefreshActive: this.settings().refreshMode === 'automatic' && this.presence.visible(),
       login: this.publicLogin(), switchJob: this.switchJob,
       startupWarning: this.startupWarning,
       reviews: this.continuity?.reviews?.() || [],
       continuity: this.continuityStatus || (this.vault.data.continuity?.tasks.some(t => ['pending', 'submitting', 'error'].includes(t.state)) ? { status: 'error', message: 'Ripresa precedente da verificare. Apri la conversazione in Codex per continuare.' } : null),
-      accounts: this.vault.data.accounts.map(({ auth, key, accountId, browserId, ...a }) => ({
-        ...a, active: key === this.activeKey,
+      accounts: this.vault.data.accounts.map(({ auth, key, accountId, browserId, alertedQuotas, ...a }) => ({
+        ...a, active: key === this.activeKey, hasSession: !!auth,
       })),
     };
   }
@@ -161,28 +162,58 @@ export class Hub {
   async saveSettings(value) {
     const settings = validateSettings(value);
     return this.exclusive('Salvataggio impostazioni', async () => {
+      const previous = this.settings();
       this.vault.data.settings = settings;
+      if (previous.alertThreshold !== settings.alertThreshold || previous.alertsEnabled !== settings.alertsEnabled) {
+        for (const account of this.vault.data.accounts) delete account.alertedQuotas;
+      }
       await this.vault.save();
       return { ok: true, settings };
     });
+  }
+  checkQuotaAlerts(account) {
+    const settings = this.settings();
+    if (!settings.alertsEnabled || account.key !== this.activeKey) return;
+    const low = lowQuotas(account, settings.alertThreshold);
+    const previous = account.alertedQuotas || {};
+    const next = { ...previous };
+    for (const key of ['fiveHour', 'weekly']) {
+      const remaining = account.limits?.[key]?.remaining;
+      if (Number.isFinite(remaining) && remaining > settings.alertThreshold) delete next[key];
+    }
+    const crossed = low.filter(q => previous[q.key] !== q.reset);
+    for (const q of crossed) next[q.key] = q.reset;
+    account.alertedQuotas = next;
+    if (!crossed.length) return;
+    const message = 'Account attivo · ' + crossed.map(q => q.text).join('  /  ');
+    this.windows('Notify', { message }).catch(() => {
+      if (account.alertedQuotas === next) account.alertedQuotas = previous;
+      this.notice = 'Notifica Windows non disponibile. Controlla le quote in MultiCodex.';
+    });
+  }
+  refreshDue(account, now) {
+    const settings = this.settings();
+    const visibleRefresh = settings.refreshMode === 'automatic' && this.presence.visible(now);
+    const monitoring = settings.alertsEnabled && account.key === this.activeKey;
+    return (visibleRefresh || monitoring) && accountDue(account, this.activeKey, settings, now);
   }
   updatePresence(value) {
     this.presence.update(value.clientId, value.visible);
     return { ok: true };
   }
   async autoTick(now = Date.now()) {
-    if (this.autoInFlight || this.busy || this.login?.status === 'pending' || this.switchJob?.status === 'running' || this.settings().refreshMode !== 'automatic' || !this.presence.visible(now)) return;
-    if (!this.vault.data.accounts.some(a => accountDue(a, this.activeKey, this.settings(), now))) return;
+    if (this.autoInFlight || this.busy || this.login?.status === 'pending' || this.switchJob?.status === 'running') return;
+    if (!this.vault.data.accounts.some(a => this.refreshDue(a, now))) return;
     this.autoInFlight = true;
     try {
       await this.exclusive('Aggiornamento automatico', async () => {
-        if (this.login?.status === 'pending' || this.switchJob?.status === 'running' || this.settings().refreshMode !== 'automatic' || !this.presence.visible()) return;
+        if (this.login?.status === 'pending' || this.switchJob?.status === 'running') return;
         await this.syncCurrent(false);
-        const accounts = this.vault.data.accounts.filter(a => accountDue(a, this.activeKey, this.settings(), now));
+        const accounts = this.vault.data.accounts.filter(a => this.refreshDue(a, now));
         let touched = false;
         for (const account of accounts) {
-          // Recheck between accounts: a closed window or pending switch pauses the batch.
-          if (!this.presence.visible() || this.switchJob?.status === 'running') break;
+          if (this.switchJob?.status === 'running') break;
+          if (!this.refreshDue(account, Date.now())) continue;
           await this.refreshAccount(account, { forceProfile: false });
           touched = true;
         }
@@ -300,6 +331,7 @@ export class Hub {
       account.error = null;
       account.refreshFailures = 0;
       account.retryAfterAt = 0;
+      this.checkQuotaAlerts(account);
     } catch (error) {
       const failure = classifyError(error);
       account.status = failure.status;

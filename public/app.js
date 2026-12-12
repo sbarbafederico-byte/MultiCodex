@@ -1,5 +1,6 @@
 'use strict';
 import { initProjects } from './projects.js';
+import { selectNextAccount, lowQuotas } from './quotas.js';
 import { initHome } from './home.js';
 const $ = selector => document.querySelector(selector);
 const fragment = new URLSearchParams(location.hash.slice(1));
@@ -107,6 +108,10 @@ function render() {
   $('#refresh-all span').textContent = settings.refreshMode === 'automatic' ? 'Aggiorna ora' : 'Aggiorna';
   $('#poll-note').textContent = settings.refreshMode === 'automatic' ? `Automatico · attivo ${settings.activeIntervalSeconds}s · altri ${settings.inactiveIntervalSeconds / 60} min · solo con finestra visibile` : 'Modalità manuale · usa i pulsanti Aggiorna';
   if (!settingsDirty) applySettingsForm(settings);
+  else renderPreview();
+  $('#preview-refresh').disabled = disabled || !accounts.length;
+  const low = settings.alertsEnabled ? lowQuotas(active, settings.alertThreshold) : [];
+  banner($('#quota-alert'), low.length ? 'Account attivo · ' + low.map(q => q.text).join(' / ') : '');
   banner($('#continuity-banner'), state.continuity?.message, state.continuity?.status);
   renderReviews(disabled);
   const flow = state.login;
@@ -144,15 +149,44 @@ function applySettingsForm(settings) {
   $('#inactive-interval').value = settings.inactiveIntervalSeconds / 60;
   $('#refresh-intervals').disabled = settings.refreshMode !== 'automatic';
   document.querySelector(`input[name="switch-mode"][value="${settings.switchMode || 'manual'}"]`).checked = true;
+  $('#alerts-enabled').checked = settings.alertsEnabled ?? false;
+  $('#alert-threshold').value = settings.alertThreshold ?? 10;
   $('#switch-threshold').value = settings.switchThreshold ?? 0;
   $('#switch-strategy').value = settings.switchStrategy || 'fiveHour';
   const ids = (state?.accounts || []).map(a => a.id);
   accountOrder = [...(settings.accountOrder || []).filter(id => ids.includes(id)), ...ids.filter(id => !(settings.accountOrder || []).includes(id))];
   updateSwitchOptions();
 }
+function renderPreview() {
+  const panel = $('#preview-result');
+  const accounts = (state?.accounts || []).map(a => ({ ...a, key: a.id }));
+  const active = accounts.find(a => a.active);
+  const strategy = $('#switch-strategy');
+  const threshold = $('#switch-threshold').valueAsNumber;
+  if (!active || !$('#switch-threshold').validity.valid || !Number.isInteger(threshold)) {
+    panel.textContent = active ? 'Inserisci una soglia valida.' : 'Nessun account attivo rilevato.';
+    return;
+  }
+  const next = selectNextAccount(accounts, active.id, {
+    switchStrategy: strategy.value, switchThreshold: threshold, accountOrder,
+  });
+  const criterion = strategy.selectedOptions[0].textContent;
+  if (!next) {
+    panel.textContent = criterion + ' · Nessun candidato verificato sopra il ' + threshold + '%. Aggiorna le quote per controllare la disponibilità.';
+    return;
+  }
+  const name = next.label || next.profileDisplayName || next.accountName || next.accountEmail;
+  const updated = new Date(next.updatedAt).toLocaleString('it-IT');
+  panel.innerHTML = '<strong>' + escape(name) + '</strong><span>5 ore · ' + next.limits.fiveHour.remaining +
+    '%</span><span>Settimana · ' + next.limits.weekly.remaining + '%</span><small>' +
+    escape(criterion) + ' · Dati del ' + escape(updated) + '</small>';
+}
+$('#preview-refresh').addEventListener('click', () => act(() => api('refresh', {})));
 function updateSwitchOptions() {
+  $('#alert-threshold').disabled = !$('#alerts-enabled').checked;
+  renderPreview();
   $('#switch-options').disabled = document.querySelector('input[name="switch-mode"]:checked').value !== 'automatic';
-  if (!$('#switch-options').disabled) $('#refresh-intervals').disabled = false;
+  if (!$('#switch-options').disabled || $('#alerts-enabled').checked) $('#refresh-intervals').disabled = false;
   $('#custom-account-order').hidden = $('#switch-strategy').value !== 'custom';
   $('#account-order').innerHTML = accountOrder.map((id, index) => {
     const a = state?.accounts.find(a => a.id === id);
@@ -246,6 +280,8 @@ $('#settings-form').addEventListener('submit', async event => {
       inactiveIntervalSeconds: Number($('#inactive-interval').value) * 60,
       switchMode: document.querySelector('input[name="switch-mode"]:checked').value,
       switchThreshold: $('#switch-threshold').valueAsNumber,
+      alertsEnabled: $('#alerts-enabled').checked,
+      alertThreshold: $('#alert-threshold').valueAsNumber,
       switchStrategy: $('#switch-strategy').value,
       accountOrder,
     };

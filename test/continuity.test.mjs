@@ -215,3 +215,16 @@ test('one lost response does not block the next chat or allow cross-chat acknowl
   assert.equal(calls.filter(c => c.method === 'turn/start').length, 1);
   await controller.close();
 });
+
+test('the preview selects the same account as automatic switching using public session flags', () => {
+  const { accounts, settings } = fixture();
+  const view = accounts.map(({ auth, ...account }) => ({ ...account, hasSession: !!auth }));
+  settings.accountOrder = ['a', 'c', 'b'];
+  for (const switchStrategy of ['ordered', 'custom', 'fiveHour', 'weekly']) {
+    settings.switchStrategy = switchStrategy;
+    assert.equal(selectNextAccount(view, 'a', settings).id, selectNextAccount(accounts, 'a', settings).id);
+  }
+  view[2].updatedAt = new Date(Date.now() - 150000).toISOString();
+  view[1].hasSession = false;
+  assert.equal(selectNextAccount(view, 'a', settings), null);
+});

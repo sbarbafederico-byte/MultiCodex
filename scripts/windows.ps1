@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][ValidateSet('Protect','Unprotect','Discover','HostStatus','OpenLogin','StopApp','LaunchApp','Restrict')][string]$Action)
+param([Parameter(Mandatory=$true)][ValidateSet('Notify','Protect','Unprotect','Discover','HostStatus','OpenLogin','StopApp','LaunchApp','Restrict')][string]$Action)
 $ErrorActionPreference = 'Stop'
 [Console]::Error.WriteLine('MULTICODEX_STAGE=input')
 [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
@@ -7,6 +7,19 @@ try {
     $taskInput = [Console]::In.ReadToEnd() | ConvertFrom-Json
     [Console]::Error.WriteLine('MULTICODEX_STAGE=execute')
     switch ($Action) {
+        'Notify' {
+            Add-Type -AssemblyName System.Windows.Forms
+            Add-Type -AssemblyName System.Drawing
+            $taskIcon = New-Object System.Windows.Forms.NotifyIcon
+            try {
+                $taskIcon.Icon = [System.Drawing.SystemIcons]::Information
+                $taskIcon.Text = 'MultiCodex'
+                $taskIcon.Visible = $true
+                $taskIcon.ShowBalloonTip(8000, 'MultiCodex - Quota in esaurimento', [string]$taskInput.message, [System.Windows.Forms.ToolTipIcon]::Warning)
+                Start-Sleep -Seconds 10
+            } finally { $taskIcon.Dispose() }
+            '{"ok":true}'
+        }
         'Protect' {
             Add-Type -AssemblyName System.Security
             $taskBytes = [Convert]::FromBase64String($taskInput.data)

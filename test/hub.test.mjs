@@ -468,7 +468,7 @@ function rootOf(vault) { return vault.root; }
 
 test('manual settings are the default and custom intervals persist independently of account data', async t => {
   const { hub, vault } = await fixture(t);
-  assert.deepEqual(hub.settings(), { refreshMode: 'manual', activeIntervalSeconds: 60, inactiveIntervalSeconds: 300, switchMode: 'manual', switchThreshold: 0, switchStrategy: 'fiveHour', accountOrder: [] });
+  assert.deepEqual(hub.settings(), { refreshMode: 'manual', activeIntervalSeconds: 60, inactiveIntervalSeconds: 300, switchMode: 'manual', switchThreshold: 0, alertsEnabled: false, alertThreshold: 10, switchStrategy: 'fiveHour', accountOrder: [] });
   const a = auth('one'); hub.upsert(a, identityFromAuth(a), { personalEmail: 'personal@example.com' });
   await hub.saveSettings({ refreshMode: 'automatic', activeIntervalSeconds: 90, inactiveIntervalSeconds: 600 });
   const reloaded = new Hub(vault);
@@ -618,4 +618,39 @@ test('optional profile failure preserves successful quota data and old profile n
   assert.equal(account.status, 'ok');
   assert.equal(account.profileDisplayName, 'Existing profile');
   assert.equal(account.profileStatus, 'unavailable');
+});
+
+test('quota alerts monitor only the active account in manual mode and rearm per window', async t => {
+  const { hub, calls } = await fixture(t);
+  const a = auth('one'), b = auth('two');
+  await fs.writeFile(hub.authPath, JSON.stringify(a));
+  const active = hub.upsert(a, identityFromAuth(a));
+  hub.upsert(b, identityFromAuth(b));
+  hub.activeKey = active.key;
+  await hub.saveSettings({ ...hub.settings(), alertsEnabled: true, alertThreshold: 10 });
+  const checked = [];
+  hub.refreshAccount = async account => {
+    checked.push(account.id);
+    account.status = 'ok';
+    account.updatedAt = new Date().toISOString();
+    account.limits = { fiveHour: { remaining: 10 }, weekly: { remaining: 11 } };
+    hub.checkQuotaAlerts(account);
+  };
+  await hub.autoTick();
+  assert.deepEqual(checked, [active.id]);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].action, 'Notify');
+  hub.checkQuotaAlerts(active);
+  assert.equal(calls.length, 1);
+  active.limits.weekly.remaining = 9;
+  hub.checkQuotaAlerts(active);
+  assert.equal(calls.length, 2);
+  assert.match(calls[1].args.message, /Settimana/);
+  active.limits.fiveHour.remaining = 90;
+  hub.checkQuotaAlerts(active);
+  active.limits.fiveHour.remaining = 8;
+  hub.checkQuotaAlerts(active);
+  assert.equal(calls.length, 3);
+  assert.ok(!JSON.stringify(hub.snapshot()).includes('alertedQuotas'));
+  await assert.rejects(hub.saveSettings({ ...hub.settings(), alertThreshold: 100 }));
 });

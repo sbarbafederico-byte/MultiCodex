@@ -11,10 +11,11 @@
     <a class="brand" href="/" aria-label="MultiCodex"><img src="/icon.svg" alt=""><span>MultiCodex<span class="brand-caption">ACCOUNT HUB</span></span></a>
     <div class="side-label">IL TUO SPAZIO</div>
     <nav class="main-nav" aria-label="Menu principale"><button id="nav-home" class="nav-item"><span>⌂</span> Home</button><button id="nav-accounts" class="nav-item nav-current" aria-current="page"><span>▦</span> Account <span id="account-count" class="nav-count">0</span></button><button id="nav-projects" class="nav-item"><span>▤</span> Progetti <span id="project-count" class="nav-count">—</span></button><button id="nav-settings" class="nav-item"><span>⚙</span> Impostazioni</button></nav>
-    <div class="side-bottom"><span class="local-dot"></span> Sul tuo computer<p>Accessi protetti da Windows.<br>Le password restano a te.</p><button class="link-button" id="help-button">Come funziona ↗</button><span class="version">VERSIONE 0.6.0 · WINDOWS</span></div>
+    <div class="side-bottom"><span class="local-dot"></span> Sul tuo computer<p>Accessi protetti da Windows.<br>Le password restano a te.</p><button class="link-button" id="help-button">Come funziona ↗</button><span class="version">VERSIONE 0.7.0 · WINDOWS</span></div>
   </aside>
   <main>
     <div id="connection-error" class="banner error" hidden></div>
+    <div id="quota-alert" class="banner" role="status" hidden></div>
     <div id="continuity-banner" class="banner" role="status" hidden></div>
     <section id="continuity-reviews" aria-label="Riprese da verificare" hidden></section>
     <section id="home-page" hidden>
@@ -60,11 +61,19 @@
           <input id="switch-threshold" type="number" min="0" max="99" step="1" value="0" required aria-describedby="threshold-note">
           <p id="threshold-note" class="field-note">Con attività in corso, il cambio scatta quando la quota delle 5 ore o quella settimanale scende alla soglia o sotto. Con 0% si attende l’esaurimento.</p>
           <label for="switch-strategy">Criterio</label><select id="switch-strategy"><option value="fiveHour">Più disponibilità nelle 5 ore</option><option value="weekly">Più disponibilità settimanale</option><option value="ordered">In ordine di aggiunta, a rotazione</option><option value="custom">Ordine personalizzato, a rotazione</option></select><div id="custom-account-order" hidden><p class="field-note">Sposta gli account con le frecce. Dopo l’ultimo si riparte dal primo; i nuovi account vengono aggiunti in fondo.</p><ol id="account-order" class="account-order"></ol></div></fieldset>
+        <section class="next-preview" aria-labelledby="preview-title">
+          <div class="preview-heading"><h3 id="preview-title">Prossimo account</h3><button type="button" class="button secondary" id="preview-refresh">Aggiorna quote</button></div>
+          <div id="preview-result" aria-live="polite"></div>
+        </section>
         <p class="settings-note">Il cambio automatico verifica i limiti dell’account attivo con l’intervallo indicato sotto, anche se l’aggiornamento dati è manuale. Sceglie solo account con entrambe le quote verificate sopra la soglia. A parità di quota segue l’ordine di aggiunta. La ripresa continua nella stessa conversazione con un nuovo turno; eventuali interazioni o strumenti non disponibili richiedono di proseguire in Codex.</p>
+        <div class="settings-heading"><h2>Avvisi di disponibilità</h2><p>Ricevi una notifica Windows quando una quota dell’account attivo raggiunge la soglia o scende sotto. Il controllo segue l’intervallo dell’account attivo anche con cambio manuale e finestra chiusa, finché il servizio è in esecuzione.</p></div>
+        <label class="alert-toggle"><input type="checkbox" id="alerts-enabled"> Avvisami quando la disponibilità è bassa</label>
+        <label for="alert-threshold">Soglia di avviso residua (%)</label>
+        <input id="alert-threshold" type="number" min="0" max="99" step="1" value="10" required disabled>
         <div class="settings-heading"><h2>Aggiornamento dei dati</h2><p>Le preferenze vengono salvate e mantenute anche dopo la chiusura dell’hub.</p></div>
         <fieldset class="mode-choices"><legend>Modalità di aggiornamento</legend><label class="mode-choice"><input type="radio" name="refresh-mode" value="manual" checked><span><strong>Manuale</strong><small>Aggiorna tutti gli account dal pulsante in alto oppure un singolo account dalla sua scheda.</small></span></label><label class="mode-choice"><input type="radio" name="refresh-mode" value="automatic"><span><strong>Automatico</strong><small>Aggiorna con gli intervalli indicati, solo mentre la finestra dell’hub è visibile.</small></span></label></fieldset>
         <fieldset id="refresh-intervals" class="interval-fields" disabled><legend>Intervalli di aggiornamento</legend><div class="interval-grid"><div><label for="active-interval">Account attivo</label><div class="number-unit"><input id="active-interval" type="number" min="10" max="86400" step="1" value="60" required><span>secondi</span></div><p>Valore iniziale: 60 secondi.</p></div><div><label for="inactive-interval">Account inattivi</label><div class="number-unit"><input id="inactive-interval" type="number" min="1" max="1440" step="1" value="5" required><span>minuti</span></div><p>Valore iniziale: 5 minuti per ogni account.</p></div></div></fieldset>
-        <p class="settings-note">Gli aggiornamenti si sospendono quando la finestra è nascosta o chiusa e durante un accesso o un cambio account. In caso di errore, l’hub attende prima di riprovare. I pulsanti Aggiorna restano disponibili anche in modalità automatica.</p>
+        <p class="settings-note">Gli aggiornamenti ordinari si sospendono con la finestra nascosta o chiusa. Avvisi e cambio automatico mantengono i propri controlli. In caso di errore, l’hub attende prima di riprovare. I pulsanti Aggiorna restano disponibili anche in modalità automatica.</p>
         <div id="settings-error" class="form-error" role="alert"></div><div class="settings-actions"><span id="settings-save-state" role="status"></span><button type="button" class="button secondary" id="settings-defaults">Ripristina valori iniziali</button><button type="submit" class="button primary" id="save-settings">Salva impostazioni</button></div>
       </form>
       <section class="settings-panel name-explanation"><h2>Nomi degli account</h2><p>Ogni scheda distingue il <b>nome del profilo attuale</b>, lo <b>username</b> e il <b>nome dell’accesso</b> salvato nelle credenziali. Possono essere diversi. L’etichetta e l’email GamsGo restano modificabili da Modifica.</p></section>

@@ -55,7 +55,7 @@ async function request(req, res) {
   try {
     if (url.pathname.startsWith('/api/')) {
       if (!authorized(req)) return json(res, 401, { error: 'Sessione hub non valida. Riapri MultiCodex dal desktop.' });
-      if (req.method === 'GET' && url.pathname === '/api/health') return json(res, 200, { app: 'MultiCodex', pid: process.pid, version: '0.6.0', host: process.env.MULTICODEX_HOST || 'direct' });
+      if (req.method === 'GET' && url.pathname === '/api/health') return json(res, 200, { app: 'MultiCodex', pid: process.pid, version: '0.7.0', host: process.env.MULTICODEX_HOST || 'direct' });
       if (req.method === 'GET' && url.pathname === '/api/state') return json(res, 200, hub.snapshot());
       if (req.method === 'GET' && url.pathname === '/api/dashboard') {
         const activity = dashboard.snapshot();
@@ -91,7 +91,7 @@ async function request(req, res) {
       return json(res, 404, { error: 'Operazione non trovata.' });
     }
     if (req.method !== 'GET') return json(res, 405, { error: 'Metodo non consentito.' });
-    const files = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/home.js': ['home.js', 'text/javascript'], '/projects.js': ['projects.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/icon.svg': ['icon.svg', 'image/svg+xml'] };
+    const files = { '/': ['index.html', 'text/html'], '/quotas.js': ['quotas.js', 'text/javascript'], '/app.js': ['app.js', 'text/javascript'], '/home.js': ['home.js', 'text/javascript'], '/projects.js': ['projects.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/icon.svg': ['icon.svg', 'image/svg+xml'] };
     const file = files[url.pathname];
     if (!file) return json(res, 404, { error: 'Pagina non trovata.' });
     res.writeHead(200, { 'Content-Type': file[1] + '; charset=utf-8', 'Cache-Control': 'no-store' });

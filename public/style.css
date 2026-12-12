@@ -18,8 +18,20 @@
 .home-account-quotas{margin-top:22px}.home-account-quotas .quota{margin-bottom:18px}.home-account-quotas .quota:last-child{margin-bottom:0}.home-account-quotas .quota-reset{display:none}.home-account-quotas .quota-value small{display:inline;font-size:10px;font-weight:400;margin:0 0 0 3px;color:#959aaa}
 #switch-strategy{max-width:100%;padding:12px;border:1px solid var(--line);border-radius:7px;background:white;color:inherit;margin-top:8px}.account-order{padding-left:24px}.account-order li{padding:10px 0;border-bottom:1px solid var(--line)}.account-order li span{display:inline-block;width:calc(100% - 90px);overflow-wrap:anywhere;font-size:13px}.account-order button{margin-left:8px;padding:5px 10px;border:1px solid var(--line);border-radius:5px;background:white;cursor:pointer}.account-order button:disabled{opacity:.35;cursor:default}
 
-#switch-threshold{display:block;width:120px;padding:11px 12px;border:1px solid var(--line);border-radius:7px;background:white;color:inherit;font:inherit}
+#alert-threshold,#switch-threshold{display:block;width:120px;padding:11px 12px;border:1px solid var(--line);border-radius:7px;background:white;color:inherit;font:inherit}
 #threshold-note{margin:8px 0 20px;font-size:13px;line-height:1.5}
 #continuity-reviews{margin:16px 0 24px;padding:20px;border:1px solid var(--line);border-radius:14px;background:white}
 #continuity-reviews p,.review-row small{display:block;margin:6px 0;font-size:13px;line-height:1.5;color:#605c54}
 .review-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:14px;margin-top:14px;overflow-wrap:anywhere}
+
+.next-preview{margin:18px 0;padding:16px 18px;border:1px solid var(--line);border-radius:12px;background:#f6faf8}
+.preview-heading,#preview-result,.alert-toggle{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.preview-heading{justify-content:space-between;margin-bottom:12px}
+.preview-heading h3{margin:0;font-size:16px}
+#preview-result{font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+#preview-result strong{font-size:16px}
+#preview-result span{background:#e2efe9;color:#235646;border-radius:6px;padding:4px 8px}
+#preview-result small{width:100%;font-size:12px;color:#51675e}
+#settings-form .alert-toggle{display:flex;cursor:pointer;margin:16px 0}
+#alerts-enabled{width:17px;height:17px;margin:0;accent-color:#24634f}
+#alert-threshold:disabled{opacity:.5}
