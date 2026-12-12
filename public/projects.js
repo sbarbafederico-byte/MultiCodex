@@ -47,6 +47,9 @@ export function initProjects({ api, toast }) {
     $('#refresh-projects').disabled = scanning;
     $('#refresh-projects').textContent = scanning ? '↻ Scansione in corso…' : '↻ Aggiorna progetti';
     $('#projects-status').textContent = scanning ? `Lettura dei dati locali · ${snapshot.completed} di ${snapshot.total || '…'} cartelle analizzate` : snapshot.updatedAt ? `Ultima scansione: ${date(snapshot.updatedAt)}` : 'Dati locali di Codex';
+    if (all.some(p => p.disk?.cached || p.codexStorage?.cached)) {
+      $('#projects-status').textContent += ' \u00b7 Dimensioni precedenti fino alla nuova misura';
+    }
     const warning = [snapshot.error, ...snapshot.warnings].filter(Boolean).join(' ');
     $('#projects-error').hidden = !warning;
     $('#projects-error').textContent = warning;
@@ -67,7 +70,11 @@ export function initProjects({ api, toast }) {
     if (loading || !visible) return;
     loading = true;
     try {
-      snapshot = await api('projects'); render();
+      const poll = snapshot?.status === 'scanning' && snapshot.revision != null;
+      const next = await api(poll ? 'projects?revision=' + snapshot.revision : 'projects');
+      if (next.unchanged) return;
+      snapshot = next;
+      render();
       const current = snapshot.projects.find(p => p.id === selected);
       if (current && $('#project-dialog').open && !$('#conversation-dialog').open && fingerprint(current) !== detailFingerprint) await showDetail(selected, false);
     } catch (error) { $('#projects-error').hidden = false; $('#projects-error').textContent = error.message; }
@@ -124,6 +131,9 @@ export function initProjects({ api, toast }) {
   $('#close-conversation').addEventListener('click', () => $('#conversation-dialog').close());
   $('#conversation-dialog').addEventListener('close', () => { conversation = null; });
   $('#older-messages').addEventListener('click', () => loadMessages(true));
-  setInterval(() => { if (visible && snapshot?.status === 'scanning') load(); }, 1500);
+  setInterval(() => {
+    if (visible && !document.hidden && snapshot?.status === 'scanning') load();
+  }, 600);
+  document.addEventListener('visibilitychange', () => { if (visible && !document.hidden) load(); });
   return { show(value) { visible = value; if (visible) load(); } };
 }

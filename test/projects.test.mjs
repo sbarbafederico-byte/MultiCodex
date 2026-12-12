@@ -150,7 +150,8 @@ test('Windows extended paths match normal roots and remote URLs never expose cre
 
 test('project worker exposes requested storage paths without exposing message or log content', async t => {
   const { home } = await fixture(t);
-  const service = new ProjectService(home);
+  const cache = path.join(home, 'sizes.json');
+  const service = new ProjectService(home, cache);
   t.after(() => service.close());
   assert.equal(service.scan().status, 'scanning');
   const started = Date.now();
@@ -158,6 +159,10 @@ test('project worker exposes requested storage paths without exposing message or
   assert.equal(service.status, 'ready', service.error);
   assert.equal(service.snapshot().projects.length, 1);
   const detail = service.detail(service.projects[0].id);
+  const saved = JSON.parse(await fs.readFile(cache, 'utf8'));
+  assert.equal(saved.sizes[detail.id].disk.bytes, detail.disk.bytes);
+  assert.equal(saved.sizes[detail.id].codexStorage.attributedBytes, detail.codexStorage.attributedBytes);
+  assert.ok(!JSON.stringify(saved).includes('PRIVATE'));
   assert.equal(detail.threads.length, 2);
   assert.ok(!JSON.stringify(detail).includes('rolloutPath'));
   assert.ok(JSON.stringify(service.snapshot()).includes('missing.jsonl'));

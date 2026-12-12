@@ -16,7 +16,7 @@ import { acquireInstanceLock } from './instance-lock.mjs';
 const root = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'MultiCodex');
 const publicDir = fileURLToPath(new URL('../public/', import.meta.url));
 const vault = new Vault(root);
-const projects = new ProjectService(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'));
+const projects = new ProjectService(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), path.join(root, 'project-sizes.json'));
 const dashboard = new DashboardService(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'));
 const hub = new Hub(vault, { desktopHome: dashboard.home, requireIndependentHost: true, independentHost: process.env.MULTICODEX_HOST === 'windows-task' });
 const activity = new ActivityService(dashboard.home);
@@ -55,14 +55,20 @@ async function request(req, res) {
   try {
     if (url.pathname.startsWith('/api/')) {
       if (!authorized(req)) return json(res, 401, { error: 'Sessione hub non valida. Riapri MultiCodex dal desktop.' });
-      if (req.method === 'GET' && url.pathname === '/api/health') return json(res, 200, { app: 'MultiCodex', pid: process.pid, version: '0.7.0', host: process.env.MULTICODEX_HOST || 'direct' });
+      if (req.method === 'GET' && url.pathname === '/api/health') return json(res, 200, { app: 'MultiCodex', pid: process.pid, version: '0.7.1', host: process.env.MULTICODEX_HOST || 'direct' });
       if (req.method === 'GET' && url.pathname === '/api/state') return json(res, 200, hub.snapshot());
       if (req.method === 'GET' && url.pathname === '/api/dashboard') {
-        const activity = dashboard.snapshot();
+        const activity = await dashboard.snapshot();
         const owned = activity.uncertain.filter(t => hub.continuity.owned.get(t.threadId)?.id === t.id);
         return json(res, 200, { ...activity, active: [...activity.active, ...owned.map(t => ({ ...t, status: 'inProgress' }))], uncertain: activity.uncertain.filter(t => !owned.includes(t)) });
       }
-      if (req.method === 'GET' && url.pathname === '/api/projects') return json(res, 200, projects.status === 'idle' ? projects.scan() : projects.snapshot());
+      if (req.method === 'GET' && url.pathname === '/api/projects') {
+        if (projects.status === 'idle') projects.scan();
+        if (projects.status === 'scanning' && url.searchParams.get('revision') === String(projects.revision)) {
+          return json(res, 200, { unchanged: true });
+        }
+        return json(res, 200, projects.snapshot());
+      }
       const projectRoute = url.pathname.match(/^\/api\/projects\/([a-f0-9]{24})(?:\/conversations\/([a-zA-Z0-9_-]+))?$/);
       if (req.method === 'GET' && projectRoute) return json(res, 200, projectRoute[2] ? await projects.conversation(projectRoute[1], projectRoute[2], url.searchParams.get('before')) : projects.detail(projectRoute[1]));
       if (req.method !== 'POST') return json(res, 405, { error: 'Metodo non consentito.' });

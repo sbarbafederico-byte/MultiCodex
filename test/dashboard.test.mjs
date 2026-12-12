@@ -52,6 +52,7 @@ test('Home separates confirmed activity and stale turns, selects last five finis
     insert.run(thread,turn,turn+'reason',JSON.stringify({type:'reasoning',text:'PRIVATE REASONING'}),'reasoning',n*4+2,1000000+n*1000,null);
     insert.run(thread,turn,turn+'hidden',JSON.stringify({type:'agentMessage',text:'PRIVATE ANALYSIS',phase:'analysis'}),'agentMessage',n*4+3,1000000+n*1000,null);
   };
+  add('chat','obsolete-open','inProgress',0);
   for(let i=1;i<=7;i++) add('chat','done'+i,i===7?'failed':'completed',i);
   add('chat','active','inProgress',20); add('stale','uncertain','inProgress',21); add('agent','agent-turn','inProgress',22);
   db.exec('ALTER TABLE thread_turns ADD COLUMN error_json TEXT');

@@ -2,20 +2,48 @@ import { Worker } from 'node:worker_threads';
 import { summarizeProject, readConversation } from './projects.mjs';
 
 export class ProjectService {
-  constructor(home) {
+  constructor(home, cache) {
+    this.cache = cache;
+    this.revision = Date.now();
     this.home = home; this.projects = []; this.warnings = []; this.status = 'idle'; this.completed = 0; this.total = 0; this.updatedAt = null; this.error = null;
   }
   snapshot() {
-    return { status: this.status, completed: this.completed, total: this.total, updatedAt: this.updatedAt, error: this.error, warnings: this.warnings, projects: this.projects.map(summarizeProject) };
+    return { revision: this.revision, status: this.status, completed: this.completed, total: this.total, updatedAt: this.updatedAt, error: this.error, warnings: this.warnings, projects: this.projects.map(summarizeProject) };
   }
   scan() {
     if (this.status === 'scanning' || this.worker) return this.snapshot();
+    this.revision++;
     this.status = 'scanning'; this.completed = 0; this.error = null;
-    const worker = new Worker(new URL('./projects-worker.mjs', import.meta.url), { workerData: { home: this.home } });
+    for (const p of this.projects) {
+      if (p.disk) p.disk.cached = true;
+      if (p.codexStorage) p.codexStorage.cached = true;
+    }
+    const worker = new Worker(new URL('./projects-worker.mjs', import.meta.url), { workerData: { home: this.home, cache: this.cache }, execArgv: [] });
     this.worker = worker;
     worker.on('message', msg => {
-      if (msg.type === 'catalog') { this.projects = msg.projects; this.warnings = msg.warnings; this.total = msg.projects.length; }
-      else if (msg.type === 'scanned') { const p = this.projects.find(p => p.id === msg.id); if (p) Object.assign(p, { disk: msg.disk, git: msg.git }); this.completed = msg.completed; }
+      this.revision++;
+      if (msg.type === 'catalog') {
+        const previous = new Map(this.projects.map(p => [p.id, p]));
+        for (const project of msg.projects) {
+          const old = previous.get(project.id);
+          if (!old) continue;
+          if (old.disk) project.disk = old.disk;
+          project.git = old.git;
+          if (!project.codexStorage || project.codexStorage.cached) {
+            project.codexStorage = old.codexStorage || project.codexStorage;
+            const metrics = new Map(old.threads.map(t => [t.id, t.metrics]));
+            for (const thread of project.threads) thread.metrics ??= metrics.get(thread.id);
+          }
+        }
+        this.projects = msg.projects;
+        this.warnings = msg.warnings;
+        this.total = msg.projects.length;
+      } else if (msg.type === 'scanned' || msg.type === 'git') {
+        const project = this.projects.find(p => p.id === msg.id);
+        if (project && msg.git) project.git = msg.git;
+        if (project && msg.disk) project.disk = msg.disk;
+        if (msg.completed) this.completed = msg.completed;
+      }
       else if (msg.type === 'complete') { this.status = 'ready'; this.updatedAt = new Date().toISOString(); }
       else if (msg.type === 'error') { this.status = 'error'; this.error = msg.message; }
     });

@@ -57,7 +57,7 @@ export async function scanCodexStorage(home, projects) {
         const key = ['threads', 'projects'].includes(name) ? 'id' : cols.includes('thread_id') ? 'thread_id' : cols.includes('project_id') ? 'project_id' : null;
         if (!key) continue;
         const lookup = key === 'project_id' || name === 'projects' ? byProject : byThread;
-        const length = cols.map(c => `CASE WHEN ${quote(c)} IS NULL THEN 0 WHEN typeof(${quote(c)}) IN ('text','blob') THEN length(CAST(${quote(c)} AS BLOB)) ELSE 8 END`).join('+');
+        const length = cols.map(c => `CASE WHEN ${quote(c)} IS NULL THEN 0 WHEN typeof(${quote(c)}) IN ('text','blob') THEN octet_length(${quote(c)}) ELSE 8 END`).join('+');
         const groups = db.prepare(`SELECT ${quote(key)} AS owner,COUNT(*) AS rows,SUM(${length}) AS bytes FROM ${quote(name)} WHERE ${quote(key)} IS NOT NULL ${cols.includes('host_id') ? "AND host_id='local'" : ''} GROUP BY ${quote(key)}`).all();
         for (const group of groups) {
           const p = lookup.get(group.owner); if (!p) continue;

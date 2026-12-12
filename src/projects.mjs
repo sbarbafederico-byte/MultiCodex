@@ -42,7 +42,7 @@ function parentThread(thread) {
   try { return JSON.parse(thread.source || '{}')?.subagent?.thread_spawn?.parent_thread_id || null; } catch { return null; }
 }
 
-export async function loadProjectCatalog(home) {
+export async function loadProjectCatalog(home, { metrics = true } = {}) {
   const warnings = [];
   let state = {};
   try { state = JSON.parse(await fs.readFile(path.join(home, '.codex-global-state.json'), 'utf8')); }
@@ -111,6 +111,8 @@ export async function loadProjectCatalog(home) {
     finally { db?.close(); }
   }
   const projects = [...groups.values()];
+  const projectRoots = projects.flatMap(p => p.roots.map(root => ({ p, root: canonicalPath(root) })))
+    .sort((a, b) => b.root.length - a.root.length);
   function resolveThread(t, seen = new Set()) {
     if (seen.has(t.id)) return null;
     seen.add(t.id);
@@ -118,14 +120,24 @@ export async function loadProjectCatalog(home) {
     let p = aliases.get(t.projectId) || aliases.get(assignment?.projectId);
     if (!p && t.cwd) {
       const cwd = canonicalPath(t.cwd);
-      const candidates = projects.flatMap(p => p.roots.map(root => ({ p, root: canonicalPath(root) }))).filter(x => inside(cwd, x.root)).sort((a, b) => b.root.length - a.root.length);
-      p = candidates[0]?.p;
+      p = projectRoots.find(x => inside(cwd, x.root))?.p;
     }
     if (!p && t.parentId && threads.has(t.parentId)) p = resolveThread(threads.get(t.parentId), seen);
     return p || null;
   }
   for (const t of threads.values()) { const p = resolveThread(t); if (p) p.threads.push(t); }
   const historyFile = path.join(home, 'thread_history_1.sqlite');
+  if (metrics) loadMetrics(historyFile, threads, warnings);
+  for (const p of projects) {
+    p.threads.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+    delete p.priority;
+  }
+  const order = new Map((state['project-order'] || []).map((id, i) => [aliases.get(id)?.id, i]));
+  projects.sort((a, b) => (order.get(a.id) ?? 1000) - (order.get(b.id) ?? 1000) || a.name.localeCompare(b.name));
+  return { projects, warnings, historyFile };
+}
+
+export function loadMetrics(historyFile, threads, warnings) {
   if (existsSync(historyFile)) {
     let db;
     try {
@@ -145,13 +157,6 @@ export async function loadProjectCatalog(home) {
     } catch { warnings.push('Una parte della cronologia locale non è disponibile.'); }
     finally { db?.close(); }
   }
-  for (const p of projects) {
-    p.threads.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
-    delete p.priority;
-  }
-  const order = new Map((state['project-order'] || []).map((id, i) => [aliases.get(id)?.id, i]));
-  projects.sort((a, b) => (order.get(a.id) ?? 1000) - (order.get(b.id) ?? 1000) || a.name.localeCompare(b.name));
-  return { projects, warnings, historyFile };
 }
 
 function textOfItem(item) {
@@ -211,9 +216,13 @@ export async function readConversation(home, project, threadId, before, limit = 
   const pageLimit = Math.min(100, Math.max(1, Number(limit) || 80));
   const cursor = before == null ? Number.MAX_SAFE_INTEGER : Number(before);
   if (!Number.isSafeInteger(cursor) || cursor < 0) throw new Error('Pagina della conversazione non valida.');
-  if (thread.metrics?.historySource === 'sqlite' && existsSync(file)) {
+  if ((!thread.metrics || thread.metrics.historySource === 'sqlite') && existsSync(file)) {
     const db = openDb(file);
     try {
+      if (!thread.metrics && (!tableExists(db, 'thread_items') ||
+          !db.prepare('SELECT 1 FROM thread_items WHERE thread_id=? LIMIT 1').get(threadId))) {
+        return { threadId, title: thread.title, ...await scanRollout(thread.rolloutPath, { before: cursor, limit: pageLimit }) };
+      }
       const rows = db.prepare(`SELECT item_json,item_id,rollout_ordinal,created_at_ms,started_at_ms FROM thread_items WHERE thread_id=? AND item_type IN ('userMessage','agentMessage') AND rollout_ordinal<? ORDER BY rollout_ordinal DESC LIMIT ?`).all(threadId, cursor, pageLimit + 1);
       const more = rows.length > pageLimit;
       const page = rows.slice(0, pageLimit).reverse();
