@@ -11,6 +11,7 @@ import { DashboardService } from './dashboard-service.mjs';
 import { Continuity } from './continuity.mjs';
 import { ActivityService } from './activity-service.mjs';
 import { loadEndpoint, listenLocal, saveEndpoint } from './endpoint.mjs';
+import { acquireInstanceLock } from './instance-lock.mjs';
 
 const root = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'MultiCodex');
 const publicDir = fileURLToPath(new URL('../public/', import.meta.url));
@@ -21,26 +22,8 @@ const hub = new Hub(vault, { desktopHome: dashboard.home, requireIndependentHost
 const activity = new ActivityService(dashboard.home);
 hub.continuity = new Continuity(hub, () => activity.readFresh(vault.data.continuity?.tasks.map(t => t.threadId) || []));
 let token;
-const lockPath = path.join(root, 'server.lock');
 const runtimePath = path.join(root, 'runtime.json');
-let server, lockHandle;
-
-async function acquireLock() {
-  await fs.mkdir(root, { recursive: true });
-  try { lockHandle = await fs.open(lockPath, 'wx'); }
-  catch (error) {
-    if (error.code !== 'EEXIST') throw error;
-    let alive = false;
-    try {
-      const pid = Number(await fs.readFile(lockPath, 'utf8'));
-      if (pid > 0) { process.kill(pid, 0); alive = true; }
-    } catch (err) { if (err.code === 'EPERM') alive = true; }
-    if (alive) throw new Error('MultiCodex è già in esecuzione. Apri il collegamento sul desktop.');
-    await fs.unlink(lockPath);
-    lockHandle = await fs.open(lockPath, 'wx');
-  }
-  await lockHandle.writeFile(String(process.pid));
-}
+let server, releaseLock, ready = false;
 
 function json(res, code, value) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -72,7 +55,7 @@ async function request(req, res) {
   try {
     if (url.pathname.startsWith('/api/')) {
       if (!authorized(req)) return json(res, 401, { error: 'Sessione hub non valida. Riapri MultiCodex dal desktop.' });
-      if (req.method === 'GET' && url.pathname === '/api/health') return json(res, 200, { app: 'MultiCodex', pid: process.pid, version: '0.5.9', host: process.env.MULTICODEX_HOST || 'direct' });
+      if (req.method === 'GET' && url.pathname === '/api/health') return json(res, 200, { app: 'MultiCodex', pid: process.pid, version: '0.5.10', host: process.env.MULTICODEX_HOST || 'direct' });
       if (req.method === 'GET' && url.pathname === '/api/state') return json(res, 200, hub.snapshot());
       if (req.method === 'GET' && url.pathname === '/api/dashboard') {
         const activity = dashboard.snapshot();
@@ -132,23 +115,25 @@ async function stop() {
   await activity.close();
   await hub.continuity.close();
   if (hub.login?.status === 'pending') await hub.cancelLogin().catch(() => {});
-  server?.close();
-  await lockHandle?.close();
-  await fs.unlink(lockPath).catch(() => {});
   await fs.unlink(runtimePath).catch(() => {});
   process.exit(0);
 }
 let syncTimer, autoTimer, continuityTimer;
 try {
-  await acquireLock();
-  await hub.init();
+  await fs.mkdir(root, { recursive: true });
+  releaseLock = await acquireInstanceLock(root);
   const endpoint = await loadEndpoint(root);
   token = endpoint.token;
-  server = http.createServer((req, res) => { request(req, res).catch(() => { if (!res.headersSent) json(res, 500, { error: 'Errore interno.' }); else res.end(); }); });
+  server = http.createServer((req, res) => {
+    if (!ready) return json(res, 503, { error: 'MultiCodex si sta avviando.' });
+    request(req, res).catch(() => { if (!res.headersSent) json(res, 500, { error: 'Errore interno.' }); else res.end(); });
+  });
   server.requestTimeout = 60000;
   const bound = await listenLocal(server, endpoint);
+  await hub.init();
   await saveEndpoint(root, bound);
   await atomicWrite(runtimePath, JSON.stringify({ port: server.address().port, token, pid: process.pid, host: process.env.MULTICODEX_HOST || 'direct', startedAt: new Date().toISOString() }));
+  ready = true;
   console.log('MultiCodex pronto. Usa Avvia-MultiCodex.ps1 per aprire la finestra.');
   await fs.unlink(path.join(root, 'startup-error.txt')).catch(() => {});
   hub.refresh().catch(error => { hub.notice = error.message; });
@@ -160,9 +145,15 @@ try {
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
 } catch (error) {
-  console.error(error.message);
-  await fs.writeFile(path.join(root, 'startup-error.txt'), error.message, { mode: 0o600 }).catch(() => {});
-  await lockHandle?.close();
-  if (lockHandle) await fs.unlink(lockPath).catch(() => {});
+  const message = error.code === 'EADDRINUSE' ? (releaseLock
+    ? 'La porta locale di MultiCodex è occupata. Chiudi il processo che la usa e riapri il collegamento.'
+    : 'È già presente un avvio di MultiCodex. Attendi che il collegamento completi l’apertura.') : error.message;
+  console.error(message);
+  if (releaseLock) {
+    await fs.writeFile(path.join(root, 'startup-error.txt'), message, { mode: 0o600 }).catch(() => {});
+    server?.close();
+    server?.closeAllConnections();
+    await releaseLock();
+  }
   process.exitCode = 1;
 }
