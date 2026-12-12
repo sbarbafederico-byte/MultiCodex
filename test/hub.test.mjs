@@ -126,6 +126,31 @@ test('active reporting strips the refresh token and leaves desktop auth unchange
   assert.equal(account.auth.tokens.refresh_token, 'refresh-one');
 });
 
+test('refresh rediscovers the engine after a desktop update removes the cached executable', async t => {
+  const { hub } = await fixture(t);
+  const a = auth('one');
+  await fs.writeFile(hub.authPath, JSON.stringify(a));
+  const account = hub.upsert(a, identityFromAuth(a));
+  const OriginalRpc = hub.Rpc;
+  const started = [];
+  hub.Rpc = class extends OriginalRpc {
+    constructor(executable, home) {
+      super(executable, home);
+      this.executable = executable;
+    }
+    async initialize() {
+      started.push(this.executable);
+      if (this.executable === 'fake-cli') throw Object.assign(new Error('Executable missing'), { code: 'CODEX_ENGINE_START_FAILED' });
+    }
+  };
+  hub.discover = async () => ({ cliPath: 'updated-cli', appPath: 'updated-app' });
+  await hub.refreshAccount(account);
+  assert.equal(account.status, 'ok');
+  assert.deepEqual(started, ['fake-cli', 'updated-cli']);
+  assert.equal(hub.runtime.cliPath, 'updated-cli');
+  assert.equal(hub.runtime.appPath, 'fake-app');
+});
+
 test('inactive rotation is saved even if the subsequent quota read fails', async t => {
   const { hub } = await fixture(t);
   const a = auth('two');

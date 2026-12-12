@@ -141,7 +141,7 @@ export class Hub {
   }
   snapshot() {
     return {
-      version: '0.5.10', busy: this.busy, notice: this.notice,
+      version: '0.5.11', busy: this.busy, notice: this.notice,
       settings: this.settings(), automaticRefreshActive: this.settings().refreshMode === 'automatic' && this.presence.visible(),
       login: this.publicLogin(), switchJob: this.switchJob,
       startupWarning: this.startupWarning,
@@ -230,8 +230,21 @@ export class Hub {
       await fs.writeFile(path.join(home, 'config.toml'), 'cli_auth_credentials_store = "file"\n[analytics]\nenabled = false\n');
       await fs.writeFile(path.join(home, 'auth.json'), JSON.stringify(auth), { mode: 0o600 });
       await fs.writeFile(path.join(home, 'owner.json'), JSON.stringify({ key: account.key, managed: !isActive }));
-      rpc = new this.Rpc(this.runtime.cliPath, home);
-      await rpc.initialize();
+      const executable = this.runtime.cliPath;
+      rpc = new this.Rpc(executable, home);
+      try {
+        await rpc.initialize();
+      } catch (error) {
+        if (!['CODEX_ENGINE_START_FAILED', 'CODEX_ENGINE_CLOSED'].includes(error.code)) throw error;
+        // A desktop update can remove the versioned executable while the hub
+        // is still running. Retry initialization only with a different path.
+        const detected = await this.discoverBeforeChange().catch(() => null);
+        if (!detected?.cliPath || detected.cliPath.toLowerCase() === executable.toLowerCase()) throw error;
+        await rpc.close();
+        this.runtime.cliPath = detected.cliPath;
+        rpc = new this.Rpc(detected.cliPath, home);
+        await rpc.initialize();
+      }
       return await fn(rpc, home);
     } finally {
       if (rpc) await rpc.close();
