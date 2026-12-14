@@ -25,15 +25,19 @@ try {
         }
         if (-not $taskNode) { throw 'Node.js non trovato. Installa Node.js 22 o successivo, poi riapri MultiCodex.' }
         # Launch through the Windows scheduler, not as a child of Codex or its job object.
+        $taskAttemptStarted = [DateTime]::UtcNow
         & (Join-Path $taskRoot 'scripts\Start-HubTask.ps1') -NodePath $taskNode
+        $taskErrorFile = Join-Path $taskData 'startup-error.txt'
         $taskDeadline = [DateTime]::UtcNow.AddSeconds(120)
         do {
             Start-Sleep -Milliseconds 400
             $taskRuntime = Get-HubRuntime
+            if (-not $taskRuntime -and (Test-Path -LiteralPath $taskErrorFile) -and
+                (Get-Item -LiteralPath $taskErrorFile).LastWriteTimeUtc -ge $taskAttemptStarted) {
+                throw (Get-Content -LiteralPath $taskErrorFile -Raw)
+            }
         } while (-not $taskRuntime -and [DateTime]::UtcNow -lt $taskDeadline)
         if (-not $taskRuntime) {
-            $taskErrorFile = Join-Path $taskData 'startup-error.txt'
-            if (Test-Path -LiteralPath $taskErrorFile) { throw (Get-Content -LiteralPath $taskErrorFile -Raw) }
             throw 'Avvio non riuscito. Apri un terminale nella cartella MultiCodex ed esegui: node src/server.mjs'
         }
     }

@@ -13,10 +13,12 @@ function Get-MultiCodexDesktopRoots {
     param([object[]]$Processes, [string]$ExpectedPath)
     $taskById = @{}
     foreach ($taskRow in $Processes) { $taskById[[uint32]$taskRow.ProcessId] = $taskRow }
-    @($Processes | Where-Object {
-        $taskParent = $taskById[[uint32]$_.ParentProcessId]
-        $_.ExecutablePath -and
-        $(if ($ExpectedPath) { $_.ExecutablePath -eq $ExpectedPath } else { $_.ExecutablePath -match '\\WindowsApps\\OpenAI\.Codex_[^\\]+\\app\\(ChatGPT|Codex)\.exe$' }) -and
-        (-not $taskParent -or $taskParent.ExecutablePath -ne $_.ExecutablePath)
-    })
+    foreach ($taskRow in $Processes) {
+        if (-not $taskRow.ExecutablePath) { continue }
+        if ($ExpectedPath) {
+            if ($taskRow.ExecutablePath -ne $ExpectedPath) { continue }
+        } elseif ($taskRow.ExecutablePath -notmatch '\\WindowsApps\\OpenAI\.Codex_[^\\]+\\app\\(ChatGPT|Codex)\.exe$') { continue }
+        $taskParent = $taskById[[uint32]$taskRow.ParentProcessId]
+        if (-not $taskParent -or $taskParent.ExecutablePath -ne $taskRow.ExecutablePath) { $taskRow }
+    }
 }

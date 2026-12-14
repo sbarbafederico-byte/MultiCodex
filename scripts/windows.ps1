@@ -60,9 +60,11 @@ try {
         }
         'Discover' {
             . (Join-Path $PSScriptRoot 'process-snapshot.ps1')
-            $taskProcesses = @(Get-MultiCodexProcessSnapshot)
+            Initialize-MultiCodexProcessSnapshot
+            [Console]::Error.WriteLine('MULTICODEX_STAGE=process-snapshot')
+            $taskProcesses = [MultiCodex.ProcessSnapshot]::CodexProcesses()
             [Console]::Error.WriteLine('MULTICODEX_STAGE=desktop-selection')
-            $taskApp = Get-MultiCodexDesktopRoots -Processes $taskProcesses | Select-Object -First 1
+            $taskApp = @(Get-MultiCodexDesktopRoots -Processes $taskProcesses)[0]
             $taskAppPath = if ($taskApp) { $taskApp.ExecutablePath } else { $null }
             if (-not $taskAppPath) {
                 [Console]::Error.WriteLine('MULTICODEX_STAGE=package-scan')
@@ -75,9 +77,17 @@ try {
                     if ($taskAppPath) { break }
                 }
             }
-            $taskClis = @($taskProcesses | Where-Object { $_.Name -ieq 'codex.exe' -and $_.ExecutablePath -match '\\OpenAI\\Codex\\bin\\' })
-            $taskAppAgent = if ($taskApp) { $taskClis | Where-Object { $_.ParentProcessId -eq $taskApp.ProcessId } | Select-Object -First 1 } else { $null }
-            $taskCli = if ($taskAppAgent) { $taskAppAgent } else { $taskClis | Select-Object -First 1 }
+            $taskCli = $null
+            $taskAppAgent = $null
+            foreach ($candidate in $taskProcesses) {
+                if ($candidate.Name -ine 'codex.exe' -or $candidate.ExecutablePath -notmatch '\\OpenAI\\Codex\\bin\\') { continue }
+                if (-not $taskCli) { $taskCli = $candidate }
+                if ($taskApp -and $candidate.ParentProcessId -eq $taskApp.ProcessId) {
+                    $taskAppAgent = $candidate
+                    $taskCli = $candidate
+                    break
+                }
+            }
             $taskCliPath = if ($taskCli) { $taskCli.ExecutablePath } elseif ($taskAppPath) { Join-Path (Split-Path $taskAppPath) 'resources\codex.exe' } else { $null }
             [Console]::Error.WriteLine('MULTICODEX_STAGE=window-check')
             $taskWindowReady = if ($taskApp) { [bool](Get-Process -Id $taskApp.ProcessId -ErrorAction SilentlyContinue).MainWindowHandle } else { $false }

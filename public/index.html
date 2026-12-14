@@ -4,20 +4,78 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MultiCodex · I tuoi account</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/style.css"><script type="module" src="/app.js"></script>
+  <link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/statistics.css"><link rel="stylesheet" href="/transfer.css"><script type="module" src="/app.js"></script>
 </head>
 <body>
   <aside class="sidebar">
     <a class="brand" href="/" aria-label="MultiCodex"><img src="/icon.svg" alt=""><span>MultiCodex<span class="brand-caption">ACCOUNT HUB</span></span></a>
     <div class="side-label">IL TUO SPAZIO</div>
-    <nav class="main-nav" aria-label="Menu principale"><button id="nav-home" class="nav-item"><span>⌂</span> Home</button><button id="nav-accounts" class="nav-item nav-current" aria-current="page"><span>▦</span> Account <span id="account-count" class="nav-count">0</span></button><button id="nav-projects" class="nav-item"><span>▤</span> Progetti <span id="project-count" class="nav-count">—</span></button><button id="nav-settings" class="nav-item"><span>⚙</span> Impostazioni</button></nav>
-    <div class="side-bottom"><span class="local-dot"></span> Sul tuo computer<p>Accessi protetti da Windows.<br>Le password restano a te.</p><button class="link-button" id="help-button">Come funziona ↗</button><span class="version">VERSIONE 0.7.1 · WINDOWS</span></div>
+    <nav class="main-nav" aria-label="Menu principale"><button id="nav-home" class="nav-item"><span>⌂</span> Home</button><button id="nav-accounts" class="nav-item nav-current" aria-current="page"><span>▦</span> Account <span id="account-count" class="nav-count">0</span></button><button id="nav-projects" class="nav-item"><span>▤</span> Progetti <span id="project-count" class="nav-count">—</span></button><button id="nav-statistics" class="nav-item"><span>▥</span> Statistiche</button><button id="nav-transfer" class="nav-item"><span>⇄</span> Transfer</button><button id="nav-settings" class="nav-item"><span>⚙</span> Impostazioni</button></nav>
+    <div class="side-bottom"><span class="local-dot"></span> Sul tuo computer<p>Accessi protetti da Windows.<br>Le password restano a te.</p><button class="link-button" id="help-button">Come funziona ↗</button><span class="version">VERSIONE 0.9.0 · WINDOWS</span></div>
   </aside>
   <main>
     <div id="connection-error" class="banner error" hidden></div>
     <div id="quota-alert" class="banner" role="status" hidden></div>
     <div id="continuity-banner" class="banner" role="status" hidden></div>
     <section id="continuity-reviews" aria-label="Riprese da verificare" hidden></section>
+    <section id="transfer-page" hidden>
+      <header><div><div class="eyebrow">MULTICODEX TRANSFER</div><h1>Transfer<span class="title-dot">.</span></h1>
+        <p class="subtitle">Porta file e conversazioni su un altro computer con un archivio cifrato.</p></div></header>
+      <form id="tr-form" autocomplete="off">
+        <fieldset id="tr-fields">
+          <div class="tr-tabs"><button type="button" id="tr-out" aria-pressed="true">Esporta</button><button type="button" id="tr-in" aria-pressed="false">Importa</button></div>
+          <div class="tr-grid">
+            <section class="tr-box">
+              <div id="tr-source"><label>Progetto<select id="tr-project"></select></label>
+                <label>Contenuto<select id="tr-mode"><option value="all">File e conversazioni</option><option value="chat">Solo conversazioni</option><option value="files">Solo file</option></select></label>
+                <div id="tr-options">
+                  <label><input id="tr-git" type="checkbox"> Includi cronologia e configurazione Git</label>
+                  <label><input id="tr-deps" type="checkbox"> Includi dipendenze e cache</label>
+                  <label><input id="tr-secrets" type="checkbox"> Includi .env, certificati e chiavi del progetto</label>
+                  <p>Esclusi collegamenti, cartelle .codex e .ssh, archivi .mcodex e auth.json. Anche chat, codice e Git possono contenere segreti.</p>
+                </div>
+              </div>
+              <label id="tr-path-label" for="tr-path">Salva archivio in</label>
+              <div class="tr-picker"><input id="tr-path" required placeholder="D:\Backup\Progetto.mcodex"><button type="button" class="button secondary" id="tr-browse">Sfoglia…</button></div>
+              <label>Password dell’archivio<input id="tr-pass" required type="password" minlength="10" maxlength="512" autocomplete="new-password" placeholder="Almeno 10 caratteri"></label>
+              <label id="tr-confirm-label">Conferma password<input type="password" id="tr-confirm" autocomplete="new-password"></label>
+              <p id="tr-hint"></p>
+              <div id="tr-target" hidden>
+                <label>Destinazione<select id="tr-existing"></select></label>
+                <label id="tr-dir-label">Nuova cartella<input id="tr-dir" placeholder="D:\Progetti\NuovoProgetto"></label>
+                <label id="tr-files-label"><input id="tr-files" type="checkbox"> Importa anche i file</label>
+                <label><input type="checkbox" id="tr-trust"> Conosco la provenienza dell’archivio e mi fido dei file e delle istruzioni contenute.</label>
+              </div>
+            </section>
+            <section class="tr-box">
+              <h2 id="tr-title">Conversazioni</h2><p id="tr-info"></p>
+              <label id="tr-all-label"><input id="tr-all" type="checkbox"> Seleziona tutte le chat disponibili</label>
+              <div id="tr-chats"></div>
+              <p id="tr-note"></p>
+            </section>
+          </div>
+          <button type="submit" class="button primary" id="tr-go">Esporta archivio</button>
+        </fieldset>
+        <p id="tr-status" role="status"></p>
+      </form>
+      <section class="tr-box"><h2>Importazioni su questo PC</h2><p>Per annullare chiudi Codex. Le chat importate vengono rimosse e la nuova cartella viene rinominata per il recupero. Le chat modificate bloccano l’operazione.</p><div id="tr-log"></div></section>
+    </section>
+    <section id="statistics-page" hidden>
+      <header><div><div class="eyebrow">ATTIVITÀ E CONSUMI</div><h1>Statistiche<span class="title-dot">.</span></h1><p class="subtitle">Cronologia locale · Ora di Roma</p></div>
+        <button id="stats-refresh" class="button secondary">Aggiorna</button>
+      </header>
+      <div class="stats-controls">
+        <select id="stats-period" aria-label="Periodo"><option value="day">Giorni</option><option value="week">Settimane</option><option value="month">Mesi</option></select>
+        <select id="stats-date" aria-label="Intervallo"></select>
+      </div>
+      <p id="stats-status" role="status"></p>
+      <div id="stats-summary"></div>
+      <section class="stats-panel">
+        <div class="stats-controls"><h2>Storico dei limiti</h2><select id="stats-account" aria-label="Account del grafico"></select></div>
+        <div id="stats-chart"></div>
+      </section>
+      <div id="stats-details"></div>
+    </section>
     <section id="home-page" hidden>
       <header><div><div class="eyebrow">IL TUO LAVORO, ADESSO</div><h1>Home<span class="title-dot">.</span></h1><p class="subtitle">Prompt in corso, attività recente e disponibilità dei tuoi account.</p></div></header>
       <div id="home-error" class="banner error" role="alert" hidden></div>

@@ -1,0 +1,21 @@
+.tr-picker{display:flex;align-items:center;gap:6px}
+.tr-picker input{flex:1}
+#tr-log small{display:block;width:100%;color:#69718a}
+#tr-fields{border:0;margin:0;padding:0;min-width:0}
+.tr-tabs{display:inline-flex;background:#ebeaf6;border-radius:12px;padding:4px;margin:6px 0 18px}
+.tr-tabs button{font-weight:600;font-size:13px;border:none;border-radius:9px;color:#686b86;background:none;padding:10px 24px}
+.tr-tabs button[aria-pressed=true]{color:var(--accent);background:white;box-shadow:0 2px 6px #34335d12}
+.tr-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:16px}
+.tr-box{background:white;border-radius:16px;padding:22px;border:1px solid var(--line);font-size:13px;overflow-wrap:anywhere}
+.tr-box h2{margin:0;font-size:17px}
+.tr-box label{display:block;color:#434964;font-size:13px;font-weight:600;margin:12px 0 6px}
+.tr-box label:has(input[type=checkbox]){display:flex;align-items:start;gap:8px;font-weight:400}
+.tr-box input:not([type=checkbox]),.tr-box select{display:block;margin:7px 0 12px;width:100%;padding:10px;border:1px solid #dddfea;border-radius:9px;background:#fcfcfe;font:inherit;color:inherit;min-width:0}
+.tr-box input[type=checkbox]{width:15px;height:15px;flex-shrink:0;margin:2px 0;accent-color:var(--accent)}
+.tr-box p{font-size:12px;line-height:1.55;color:#69718a}
+#tr-chats{max-height:390px;overflow:auto}
+#tr-chats label,#tr-log>div{border-top:1px solid var(--line);padding:11px 0;margin:0}
+#tr-log>div{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#tr-status{font-size:14px;overflow-wrap:anywhere;color:var(--green)}
+#tr-status.tr-error{color:var(--red)}
+@media(max-width:950px){.tr-grid{grid-template-columns:minmax(0,1fr)}.main-nav{flex-wrap:wrap}}

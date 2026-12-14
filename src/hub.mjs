@@ -1,3 +1,4 @@
+import { sampleLimits, recordSwitch } from './statistics.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -142,13 +143,13 @@ export class Hub {
   }
   snapshot() {
     return {
-      version: '0.7.1', busy: this.busy, notice: this.notice,
+      version: '0.9.0', busy: this.busy, notice: this.notice,
       settings: this.settings(), automaticRefreshActive: this.settings().refreshMode === 'automatic' && this.presence.visible(),
       login: this.publicLogin(), switchJob: this.switchJob,
       startupWarning: this.startupWarning,
       reviews: this.continuity?.reviews?.() || [],
       continuity: this.continuityStatus || (this.vault.data.continuity?.tasks.some(t => ['pending', 'submitting', 'error'].includes(t.state)) ? { status: 'error', message: 'Ripresa precedente da verificare. Apri la conversazione in Codex per continuare.' } : null),
-      accounts: this.vault.data.accounts.map(({ auth, key, accountId, browserId, alertedQuotas, ...a }) => ({
+      accounts: this.vault.data.accounts.map(({ auth, key, accountId, browserId, alertedQuotas, statistics, ...a }) => ({
         ...a, active: key === this.activeKey, hasSession: !!auth,
       })),
     };
@@ -321,6 +322,7 @@ export class Hub {
         return { info: info.account, limits: normalizeLimits(limits), profile, profileChecked };
       });
       account.limits = result.limits;
+      sampleLimits(account);
       if (result.info.email) account.accountEmail = result.info.email;
       if (result.info.planType) account.plan = result.info.planType;
       account.updatedAt = new Date().toISOString();
@@ -574,6 +576,7 @@ export class Hub {
       stage = 'attesa avvio';
       const runtime = await this.waitForDesktop(target.key);
       this.activeKey = target.key;
+      recordSwitch(this.vault.data);
       delete this.vault.data.switchJournal;
       this.startupWarning = null;
       await this.syncCurrent(false);

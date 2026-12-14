@@ -3,17 +3,18 @@ import { createInterface } from 'node:readline';
 import { EventEmitter } from 'node:events';
 
 export class CodexRpc extends EventEmitter {
-  constructor(executable, home) {
+  constructor(executable, home, options = {}) {
     super();
     this.pending = new Map();
     this.counter = 0;
     this.closed = false;
-    const env = { ...process.env, CODEX_HOME: home };
+    const env = { ...(options.env ?? process.env), CODEX_HOME: home };
     for (const name of Object.keys(env)) {
       if (/^(OPENAI_API_KEY|CODEX_ACCESS_TOKEN|CODEX_SQLITE_HOME|CODEX_APP_SERVER_|CODEX_REFRESH_TOKEN_URL_OVERRIDE|CODEX_REVOKE_TOKEN_URL_OVERRIDE)/.test(name)) delete env[name];
     }
+    if (options.cwd) env.CODEX_SQLITE_HOME = home;
     this.child = spawn(executable, ['app-server', '--stdio', '-c', 'cli_auth_credentials_store="file"'], {
-      env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
+      env, cwd: options.cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
     });
     // stderr may contain private data; deliberately never persist or forward it.
     this.child.stderr.resume();
@@ -78,7 +79,11 @@ export class CodexRpc extends EventEmitter {
       new Promise(resolve => this.child.once('exit', resolve)),
       new Promise(resolve => setTimeout(resolve, 1500)),
     ]);
-    if (!this.closed) this.child.kill();
+    if (!this.closed) {
+      const exited = new Promise(resolve => this.child.once('exit', resolve));
+      this.child.kill();
+      await Promise.race([exited, new Promise(resolve => setTimeout(resolve, 2000))]);
+    }
     this.lines.close();
     this.fail(new Error('Connessione chiusa.'));
   }

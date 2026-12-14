@@ -72,8 +72,8 @@ export async function loadProjectCatalog(home, { metrics = true } = {}) {
       const projects = readColumns(db, 'projects', ['id', 'name', 'created_at_ms']);
       const roots = readColumns(db, 'project_roots', ['project_id', 'path', 'position']);
       for (const p of projects) addProject({ id: p.id, name: p.name, createdAt: iso(p.created_at_ms, true), roots: roots.filter(r => r.project_id === p.id).sort((a, b) => a.position - b.position).map(r => r.path) }, 1);
-      for (const row of readColumns(db, 'threads', ['id', 'cwd', 'title', 'name', 'source', 'created_at', 'updated_at', 'created_at_ms', 'updated_at_ms', 'archived', 'tokens_used', 'model', 'rollout_path', 'history_mode', 'project_id'])) {
-        const t = { id: row.id, cwd: row.cwd || '', title: (row.name || row.title || 'Conversazione senza titolo').slice(0, 250), source: row.source, archived: !!row.archived, model: row.model || null, tokens: row.tokens_used ?? null, createdAt: iso(row.created_at_ms, true) || iso(row.created_at), updatedAt: iso(row.updated_at_ms, true) || iso(row.updated_at), rolloutPath: row.rollout_path, historyMode: row.history_mode, projectId: row.project_id, metrics: null };
+      for (const row of readColumns(db, 'threads', ['id', 'cwd', 'title', 'name', 'source', 'created_at', 'updated_at', 'created_at_ms', 'updated_at_ms', 'archived', 'tokens_used', 'model', 'rollout_path', 'model_provider', 'history_mode', 'project_id'])) {
+        const t = { id: row.id, cwd: row.cwd || '', title: (row.name || row.title || 'Conversazione senza titolo').slice(0, 250), source: row.source, archived: !!row.archived, model: row.model || null, tokens: row.tokens_used ?? null, createdAt: iso(row.created_at_ms, true) || iso(row.created_at), updatedAt: iso(row.updated_at_ms, true) || iso(row.updated_at), rolloutPath: row.rollout_path, provider: row.model_provider, historyMode: row.history_mode, projectId: row.project_id, metrics: null };
         t.isAgent = isAgent(t); t.parentId = parentThread(t);
         const existing = threads.get(t.id);
         if (!existing || String(t.updatedAt) > String(existing.updatedAt)) threads.set(t.id, t);

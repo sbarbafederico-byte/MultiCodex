@@ -12,6 +12,11 @@ namespace MultiCodex {
         public string ExecutablePath;
     }
     public static class ProcessSnapshot {
+        // Only candidate desktop and CLI processes need PowerShell inspection.
+        // Keep Read() unfiltered for the independent-host ancestry check.
+        public static ProcessRow[] CodexProcesses() {
+            return Array.FindAll(Read(), row => !String.IsNullOrEmpty(row.ExecutablePath));
+        }
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         private struct ProcessEntry {
             public uint dwSize, cntUsage, th32ProcessID;

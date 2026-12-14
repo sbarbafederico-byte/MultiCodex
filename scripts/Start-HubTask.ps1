@@ -13,6 +13,8 @@ $taskDefinition.Principal.UserId = $taskSid
 $taskDefinition.Principal.LogonType = 3 # Interactive user token; no password stored.
 $taskDefinition.Principal.RunLevel = 0 # Normal user privileges.
 $taskDefinition.Settings.Enabled = $true
+# Normal priority for the interactive hub and its Windows discovery children.
+$taskDefinition.Settings.Priority = 4
 $taskDefinition.Settings.AllowDemandStart = $true
 $taskDefinition.Settings.DisallowStartIfOnBatteries = $false
 $taskDefinition.Settings.StopIfGoingOnBatteries = $false

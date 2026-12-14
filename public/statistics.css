@@ -1,0 +1,25 @@
+.stats-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.stats-controls h2{margin-right:auto}
+.stats-controls select{font:inherit;font-size:13px;max-width:100%;border:1px solid var(--line);border-radius:9px;padding:9px 14px;background:white;color:inherit}
+#stats-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:20px}
+#stats-summary>div,.stats-panel{border:1px solid var(--line);background:white;border-radius:16px;padding:20px}
+#stats-summary>div,.stats-panel p,#stats-status{color:#696e82;font-size:12px;line-height:1.55}
+#stats-summary strong{display:block;color:var(--accent);font-weight:650;font-size:clamp(18px,2vw,26px);margin-top:5px}
+.stats-panel{margin-top:18px}
+.stats-panel h2{font-size:17px;margin-block:0}
+.stats-panel p{margin:14px 0 0}
+.stats-plot,.stats-scroll{overflow:auto}
+.stats-panel table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;margin-top:12px}
+.stats-panel :is(th,td){text-align:right;padding:11px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+.stats-panel :is(th,td):first-child{text-align:left;white-space:normal;overflow-wrap:anywhere;min-width:120px}
+.stats-panel th{font-weight:600;color:#686e82;font-size:12px}
+.stats-key i{display:inline-block;width:10px;height:10px;border-radius:3px;margin:0 4px 0 10px}
+.stats-bar span,.stats-key i:first-child{background:var(--accent)}
+.stats-bar span+span,.stats-key i+i{background:#239a87}
+.stats-plot{display:flex;gap:8px;padding:26px 0 8px}
+.stats-bar{flex:1;min-width:80px;text-align:center;font-size:12px}
+.stats-bar>div{height:124px;display:flex;justify-content:center;align-items:end;gap:12px;background:repeating-linear-gradient(to top,var(--line) 0 1px,transparent 1px 25%)}
+.stats-bar span{width:23px;border-radius:4px 4px 0 0;display:flex;justify-content:center}
+.stats-bar b{font-size:10px;transform:translateY(-17px);font-weight:600}
+.stats-bar small{display:block;margin-top:8px;color:#686e82}
+@media(max-width:900px){#stats-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.stats-panel,#stats-summary>div{padding:14px}.main-nav{flex-wrap:wrap}}

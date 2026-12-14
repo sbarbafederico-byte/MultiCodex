@@ -1,6 +1,8 @@
 'use strict';
 import { initProjects } from './projects.js';
 import { selectNextAccount, lowQuotas } from './quotas.js';
+import { initTransfer } from './transfer.js';
+import { initStatistics } from './statistics.js';
 import { initHome } from './home.js';
 const $ = selector => document.querySelector(selector);
 const fragment = new URLSearchParams(location.hash.slice(1));
@@ -201,15 +203,17 @@ $('#account-order').addEventListener('click', event => {
   settingsDirty = true; $('#settings-save-state').textContent = 'Modifiche da salvare'; updateSwitchOptions();
 });
 function navigate(page) {
-  if (!['home', 'accounts', 'projects', 'settings'].includes(page)) page = 'home';
-  for (const name of ['home', 'accounts', 'projects', 'settings']) {
+  if (!['home', 'accounts', 'projects', 'statistics', 'transfer', 'settings'].includes(page)) page = 'home';
+  for (const name of ['home', 'accounts', 'projects', 'statistics', 'transfer', 'settings']) {
     $('#' + name + '-page').hidden = page !== name;
     $('#nav-' + name).classList.toggle('nav-current', page === name);
     if (page === name) $('#nav-' + name).setAttribute('aria-current', 'page');
     else $('#nav-' + name).removeAttribute('aria-current');
   }
   sessionStorage.setItem('multicodex-page', page);
-  document.title = 'MultiCodex · ' + ({ home: 'Home', accounts: 'I tuoi account', projects: 'I tuoi progetti', settings: 'Impostazioni' })[page];
+  document.title = 'MultiCodex · ' + ({ home: 'Home', accounts: 'I tuoi account', projects: 'I tuoi progetti', statistics: 'Statistiche', transfer: 'Transfer', settings: 'Impostazioni' })[page];
+  transferView.show(page === 'transfer');
+  statisticsView.show(page === 'statistics');
   projectsView.show(page === 'projects');
   homeView.show(page === 'home');
 }
@@ -252,6 +256,12 @@ function openAccountDialog(account = null) {
 $('#add-account').addEventListener('click', () => openAccountDialog());
 $('#nav-accounts').addEventListener('click', () => navigate('accounts'));
 $('#nav-settings').addEventListener('click', () => navigate('settings'));
+$('#nav-transfer').addEventListener('click', () => navigate('transfer'));
+$('#project-list').addEventListener('click', e => {
+  const button = e.target.closest('[data-export]');
+  if (button) { transferView.select(button.dataset.export); navigate('transfer'); }
+});
+$('#nav-statistics').addEventListener('click', () => navigate('statistics'));
 $('#nav-projects').addEventListener('click', () => navigate('projects'));
 $('#nav-home').addEventListener('click', () => navigate('home'));
 $('#settings-form').addEventListener('input', () => {
@@ -330,6 +340,8 @@ $('#accounts').addEventListener('click', event => {
       break;
   }
 });
+const transferView = initTransfer({api});
+const statisticsView = initStatistics({ api, escape });
 const projectsView = initProjects({ api, toast });
 const homeView = initHome({ api, meter, refreshLimits: () => act(() => api('refresh', {})) });
 navigate(sessionStorage.getItem('multicodex-page'));

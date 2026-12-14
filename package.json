@@ -1,9 +1,9 @@
 {
   "name": "multicodex",
-  "version": "0.7.1",
+  "version": "0.9.0",
   "private": true,
   "type": "module",
   "description": "Hub locale Windows per gli account Codex",
-  "scripts": { "start": "node src/server.mjs", "test": "node --test" },
+  "scripts": { "start": "node src/server.mjs", "test": "node --test", "test:transfer": "node scripts/verify-transfer.mjs" },
   "engines": { "node": ">=22.13" }
 }
